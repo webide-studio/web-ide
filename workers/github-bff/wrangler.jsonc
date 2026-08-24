@@ -1,0 +1,8 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "orbit-github-bff",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-24",
+  "kv_namespaces": [{ "binding": "SESSIONS", "id": "replace-with-your-kv-namespace-id" }],
+  "vars": { "APP_ORIGIN": "https://webide.site", "GITHUB_CLIENT_ID": "replace-with-github-app-client-id" }
+}

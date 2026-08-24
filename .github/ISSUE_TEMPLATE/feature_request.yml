@@ -1,0 +1,33 @@
+name: Feature request
+description: Propose an improvement with a clear user problem and constraints.
+title: "feat: "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem to solve
+      description: What user need or workflow is currently underserved?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the desired experience and measurable success criteria.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Include existing workflows or other approaches.
+  - type: checkboxes
+    id: boundaries
+    attributes:
+      label: Boundary check
+      options:
+        - label: This proposal does not require host-shell, arbitrary code execution, or unreviewed network access.
+          required: true
+        - label: I considered offline, OPFS persistence, mobile layout, and Chinese/English UI impact.
+          required: true

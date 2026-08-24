@@ -1,0 +1,9 @@
+* text=auto eol=lf
+
+*.svg text
+*.css text
+*.html text
+*.md text
+*.ts text
+*.tsx text
+*.yml text
