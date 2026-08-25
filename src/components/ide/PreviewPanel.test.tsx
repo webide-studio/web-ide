@@ -34,10 +34,12 @@ describe('PreviewPanel integration', () => {
       { id: 'index', name: 'index.html', path: 'index.html', type: 'html', content: '<main>Index</main>' },
       { id: 'demo', name: 'demo.html', path: 'demo.html', type: 'html', content: '<main>Demo</main>' },
     ]} version={0} onClose={vi.fn()} onRun={vi.fn()} /></I18nextProvider>)
-    await user.selectOptions(screen.getByLabelText('Entry'), 'demo.html')
-    expect(screen.getByLabelText('Entry')).toHaveValue('demo.html')
-    await user.selectOptions(screen.getByLabelText('Zoom'), '125')
-    expect(screen.getByLabelText('Zoom')).toHaveValue('125')
+    await user.click(screen.getByRole('button', { name: 'Entry' }))
+    await user.click(screen.getByRole('option', { name: 'demo.html' }))
+    expect(screen.getByRole('button', { name: 'Entry' })).toHaveTextContent('demo.html')
+    await user.click(screen.getByRole('button', { name: 'Zoom' }))
+    await user.click(screen.getByRole('option', { name: '125%' }))
+    expect(screen.getByRole('button', { name: 'Zoom' })).toHaveTextContent('125%')
     await user.click(screen.getByRole('button', { name: 'Inspect' }))
     expect(screen.getByRole('button', { name: 'Inspect' })).toHaveAttribute('aria-pressed', 'true')
     await user.click(screen.getByRole('button', { name: 'Inspector' }))

@@ -28,6 +28,10 @@ function base64FromBytes(bytes: Uint8Array) {
 
 function makeId(prefix: string) { return `${prefix}-${globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`}` }
 
+function isAlreadyExistsError(error: unknown) {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'EEXIST'
+}
+
 function changeFromMatrix([path, head, workdir, stage]: [string, number, number, number]): GitChange | null {
   if (head === workdir && workdir === stage) return null
   const staged = workdir === stage && head !== stage || stage === 0 && head === 1 && workdir === 0
@@ -35,14 +39,16 @@ function changeFromMatrix([path, head, workdir, stage]: [string, number, number,
   return { path, kind, staged }
 }
 
-class BrowserGitClient {
+export class BrowserGitClient {
   private fsInstance: LightningFS['promises'] | null = null
   private initialized = false
   private paths = new Set<string>()
   private queue = Promise.resolve()
 
+  constructor(private readonly filesystemName = 'orbit-web-ide-git') {}
+
   private get fs() {
-    if (!this.fsInstance) this.fsInstance = new LightningFS('orbit-web-ide-git').promises
+    if (!this.fsInstance) this.fsInstance = new LightningFS(this.filesystemName).promises
     return this.fsInstance
   }
 
@@ -104,7 +110,9 @@ class BrowserGitClient {
   initialize(files: WorkspaceFile[]) {
     return this.run(async () => {
       if (!await this.ensureRepository()) {
-        await this.fs.mkdir(directory)
+        try { await this.fs.mkdir(directory) } catch (error) {
+          if (!isAlreadyExistsError(error)) throw error
+        }
         await git.init({ fs: this.fs, dir: directory, defaultBranch: 'main' })
         this.initialized = true
       }
