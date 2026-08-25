@@ -16,14 +16,32 @@ export async function formatWorkspaceFile(path: string, content: string): Promis
   if (!parser) return { ok: false, reason: 'unsupported' }
   try {
     const prettier = await import('prettier/standalone')
-    const plugin = parser === 'typescript' ? await import('prettier/plugins/typescript')
-      : parser === 'babel' || parser === 'json' ? await import('prettier/plugins/babel')
-        : parser === 'css' ? await import('prettier/plugins/postcss')
-          : parser === 'html' ? await import('prettier/plugins/html')
-            : parser === 'markdown' ? await import('prettier/plugins/markdown')
-              : await import('prettier/plugins/yaml')
-    const estree = parser === 'typescript' || parser === 'babel' || parser === 'json' ? await import('prettier/plugins/estree') : undefined
-    return { ok: true, content: await prettier.format(content, { parser, plugins: estree ? [plugin, estree] : [plugin], singleQuote: true, tabWidth: 2, trailingComma: 'all' }) }
+    const plugin =
+      parser === 'typescript'
+        ? await import('prettier/plugins/typescript')
+        : parser === 'babel' || parser === 'json'
+          ? await import('prettier/plugins/babel')
+          : parser === 'css'
+            ? await import('prettier/plugins/postcss')
+            : parser === 'html'
+              ? await import('prettier/plugins/html')
+              : parser === 'markdown'
+                ? await import('prettier/plugins/markdown')
+                : await import('prettier/plugins/yaml')
+    const estree =
+      parser === 'typescript' || parser === 'babel' || parser === 'json'
+        ? await import('prettier/plugins/estree')
+        : undefined
+    return {
+      ok: true,
+      content: await prettier.format(content, {
+        parser,
+        plugins: estree ? [plugin, estree] : [plugin],
+        singleQuote: true,
+        tabWidth: 2,
+        trailingComma: 'all',
+      }),
+    }
   } catch {
     return { ok: false, reason: 'failed' }
   }

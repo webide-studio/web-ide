@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { CaretDown, Check } from "@phosphor-icons/react";
 
 export type SelectOption = {
   value: string;
@@ -14,19 +15,12 @@ type SelectMenuProps = {
   className?: string;
 };
 
-export function SelectMenu({
-  value,
-  options,
-  onValueChange,
-  ariaLabel,
-  className = "",
-}: SelectMenuProps) {
+export function SelectMenu({ value, options, onValueChange, ariaLabel, className = "" }: SelectMenuProps) {
   const [isOpen, setOpen] = useState(false);
   const [activeValue, setActiveValue] = useState(value);
   const root = useRef<HTMLDivElement>(null);
   const listboxId = useId();
-  const selected =
-    options.find((option) => option.value === value) ?? options[0];
+  const selected = options.find((option) => option.value === value) ?? options[0];
 
   useEffect(() => {
     if (!isOpen) return;
@@ -34,8 +28,7 @@ export function SelectMenu({
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     };
     window.addEventListener("pointerdown", closeOnOutsidePointer);
-    return () =>
-      window.removeEventListener("pointerdown", closeOnOutsidePointer);
+    return () => window.removeEventListener("pointerdown", closeOnOutsidePointer);
   }, [isOpen]);
 
   const enabledOptions = options.filter((option) => !option.disabled);
@@ -45,10 +38,7 @@ export function SelectMenu({
       0,
       enabledOptions.findIndex((option) => option.value === currentActiveValue),
     );
-    const next =
-      enabledOptions[
-        (index + direction + enabledOptions.length) % enabledOptions.length
-      ];
+    const next = enabledOptions[(index + direction + enabledOptions.length) % enabledOptions.length];
     if (next) setActiveValue(next.value);
   };
   const select = (nextValue: string) => {
@@ -65,8 +55,7 @@ export function SelectMenu({
     if (event.key === "Home" || event.key === "End") {
       event.preventDefault();
       if (!isOpen) setOpen(true);
-      const next =
-        event.key === "Home" ? enabledOptions[0] : enabledOptions.at(-1);
+      const next = event.key === "Home" ? enabledOptions[0] : enabledOptions.at(-1);
       if (next) setActiveValue(next.value);
     }
     if (event.key === "Enter" || event.key === " ") {
@@ -89,9 +78,7 @@ export function SelectMenu({
         aria-haspopup="listbox"
         aria-controls={listboxId}
         aria-expanded={isOpen}
-        aria-activedescendant={
-          isOpen ? `${listboxId}-${currentActiveValue}` : undefined
-        }
+        aria-activedescendant={isOpen ? `${listboxId}-${currentActiveValue}` : undefined}
         onClick={() => {
           if (!isOpen) setActiveValue(value);
           setOpen((open) => !open);
@@ -99,20 +86,12 @@ export function SelectMenu({
         onKeyDown={onKeyDown}
       >
         <span className="truncate">{selected?.label}</span>
-        <span
-          className={`select-menu-chevron ${isOpen ? "is-open" : ""}`}
-          aria-hidden="true"
-        >
-          ⌄
+        <span className={`select-menu-chevron ${isOpen ? "is-open" : ""}`} aria-hidden="true">
+          <CaretDown size={11} weight="bold" />
         </span>
       </button>
       {isOpen && (
-        <div
-          id={listboxId}
-          className="select-menu-popover"
-          role="listbox"
-          aria-label={ariaLabel}
-        >
+        <div id={listboxId} className="select-menu-popover" role="listbox" aria-label={ariaLabel}>
           {options.map((option) => (
             <button
               key={option.value}
@@ -128,7 +107,7 @@ export function SelectMenu({
               <span className="truncate">{option.label}</span>
               {option.value === value && (
                 <span className="select-menu-check" aria-hidden="true">
-                  ✓
+                  <Check size={11} weight="bold" />
                 </span>
               )}
             </button>

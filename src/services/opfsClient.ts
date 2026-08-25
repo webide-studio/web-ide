@@ -1,67 +1,42 @@
-import type { FileAnalysis, WorkspaceFile, WorkspaceFolder, WorkspaceSnapshot } from '../types/workspace'
+import type { StorageRpc } from '../types/storageRpc'
+import { createRpcClient } from '../workers/rpc'
 
-type HydrateResult = { files: WorkspaceFile[]; folders: WorkspaceFolder[]; analyses: FileAnalysis[]; storage: 'opfs' }
-type WorkerAction = 'hydrate' | 'saveFile' | 'deleteFile' | 'saveFolder' | 'deleteFolder' | 'replaceWorkspace'
-type PendingRequest = { resolve: (value: unknown) => void; reject: (reason: Error) => void }
+const defaultScope = 'default'
+const createStorageWorker = () => new Worker(new URL('../workers/opfs.worker.ts', import.meta.url), { type: 'module' })
 
+/**
+ * OPFS 存储客户端：`StorageRpc` 契约的类型化代理。
+ * 默认 scope 映射到旧版 OPFS 目录，多工作区引入前创建的数据无需迁移。
+ */
 class OpfsClient {
-  private worker: Worker | null = null
-  private sequence = 0
-  private pending = new Map<number, PendingRequest>()
+  private rpc = createRpcClient<StorageRpc>(createStorageWorker)
 
-  hydrate(seedFiles: WorkspaceFile[]) {
-    return this.request<HydrateResult>('hydrate', seedFiles)
+  hydrate(seedFiles: Parameters<StorageRpc['hydrate']>[0]['seedFiles'], scope = defaultScope) {
+    return this.rpc.hydrate({ seedFiles, scope })
   }
 
-  saveFile(file: WorkspaceFile) {
-    return this.request<FileAnalysis>('saveFile', file)
+  saveFile(file: Parameters<StorageRpc['saveFile']>[0]['file'], scope = defaultScope) {
+    return this.rpc.saveFile({ file, scope })
   }
 
-  deleteFile(id: string) {
-    return this.request<void>('deleteFile', id)
+  deleteFile(id: string, scope = defaultScope) {
+    return this.rpc.deleteFile({ id, scope })
   }
 
-  saveFolder(folder: WorkspaceFolder) {
-    return this.request<void>('saveFolder', folder)
+  saveFolder(folder: Parameters<StorageRpc['saveFolder']>[0]['folder'], scope = defaultScope) {
+    return this.rpc.saveFolder({ folder, scope })
   }
 
-  deleteFolder(id: string) {
-    return this.request<void>('deleteFolder', id)
+  deleteFolder(id: string, scope = defaultScope) {
+    return this.rpc.deleteFolder({ id, scope })
   }
 
-  replaceWorkspace(snapshot: WorkspaceSnapshot) {
-    return this.request<FileAnalysis[]>('replaceWorkspace', snapshot)
+  replaceWorkspace(snapshot: Parameters<StorageRpc['replaceWorkspace']>[0]['snapshot'], scope = defaultScope) {
+    return this.rpc.replaceWorkspace({ snapshot, scope })
   }
 
-  private getWorker() {
-    if (this.worker) return this.worker
-    this.worker = new Worker(new URL('../workers/opfs.worker.ts', import.meta.url), { type: 'module' })
-    this.worker.addEventListener('message', (event: MessageEvent<{ id: number; result?: unknown; error?: string }>) => {
-      const request = this.pending.get(event.data.id)
-      if (!request) return
-      this.pending.delete(event.data.id)
-      if (event.data.error) request.reject(new Error(event.data.error))
-      else request.resolve(event.data.result)
-    })
-    this.worker.addEventListener('error', (event) => {
-      const error = new Error(event.message || 'OPFS worker stopped unexpectedly')
-      this.pending.forEach((request) => request.reject(error))
-      this.pending.clear()
-      this.worker = null
-    })
-    return this.worker
-  }
-
-  private request<T>(action: WorkerAction, payload: WorkspaceFile[] | WorkspaceFile | WorkspaceFolder | WorkspaceSnapshot | string): Promise<T> {
-    return new Promise((resolve, reject) => {
-      try {
-        const id = this.sequence++
-        this.pending.set(id, { resolve: (value) => resolve(value as T), reject })
-        this.getWorker().postMessage({ id, action, payload })
-      } catch (error) {
-        reject(error instanceof Error ? error : new Error('Unable to start OPFS worker'))
-      }
-    }) as Promise<T>
+  clearWorkspace(scope = defaultScope) {
+    return this.rpc.clearWorkspace({ scope })
   }
 }
 

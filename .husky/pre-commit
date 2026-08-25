@@ -1,0 +1,2 @@
+# Format and fix staged files before every commit (lint-staged reads package.json).
+npx lint-staged

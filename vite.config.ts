@@ -37,7 +37,10 @@ export default defineConfig({
           {
             urlPattern: /^https:\/\/font\.alnk\.cn\/.*/i,
             handler: 'StaleWhileRevalidate',
-            options: { cacheName: 'domestic-font-stylesheets', expiration: { maxEntries: 8, maxAgeSeconds: 60 * 60 * 24 * 30 } },
+            options: {
+              cacheName: 'domestic-font-stylesheets',
+              expiration: { maxEntries: 8, maxAgeSeconds: 60 * 60 * 24 * 30 },
+            },
           },
           {
             urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,

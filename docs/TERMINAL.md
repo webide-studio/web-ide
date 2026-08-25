@@ -16,50 +16,50 @@ Orbit 的终端是一个在 Web Worker 中运行的、面向工作区文件的�
 
 ## 交互
 
-| 输入 | 行为 |
-| --- | --- |
-| `↑` / `↓` | 浏览本次终端会话的历史命令 |
-| `Tab` | 补全命令、支持的选项或工作区路径；多个候选项会展示候选列表/最长公共前缀 |
-| `Ctrl+C` | 取消当前输入行 |
-| `clear` | 清空 xterm 视图 |
-| `help` | 输出内建帮助 |
+| 输入      | 行为                                                                    |
+| --------- | ----------------------------------------------------------------------- |
+| `↑` / `↓` | 浏览本次终端会话的历史命令                                              |
+| `Tab`     | 补全命令、支持的选项或工作区路径；多个候选项会展示候选列表/最长公共前缀 |
+| `Ctrl+C`  | 取消当前输入行                                                          |
+| `clear`   | 清空 xterm 视图                                                         |
+| `help`    | 输出内建帮助                                                            |
 
 提示符动态显示存储模式（OPFS/内存）、当前路径和保存状态。输入行对命令、未知命令、选项、路径与管道做 ANSI 高亮，这只影响展示，不改变解析逻辑。
 
 ## 命令参考
 
-| 命令 | 说明 | 示例 |
-| --- | --- | --- |
-| `help` | 显示帮助 | `help` |
-| `pwd` | 显示当前路径 | `pwd` |
-| `cd <dir>` | 切换目录 | `cd src` |
-| `ls [-a] [dir]` | 列出当前目录的直接项目 | `ls src` |
-| `tree [dir]` | 输出目录树 | `tree src` |
-| `find [term]` | 按路径片段搜索文件 | `find component` |
-| `open <file>` | 在编辑器中打开文件 | `open src/App.tsx` |
-| `cat` / `less <file>` | 输出文件内容 | `cat package.json` |
-| `head [-n N] <file>` | 输出前 N 行（默认 10） | `head -n 5 src/App.tsx` |
-| `tail [-n N] <file>` | 输出后 N 行（默认 10） | `tail -n 5 src/App.tsx` |
-| `nl <file>` | 带行号输出 | `nl src/App.tsx` |
-| `wc <file>` | 输出行/词/字节统计 | `wc src/App.tsx` |
-| `grep <text> [file]` | 不区分大小写搜索内容 | `grep button src/App.tsx` |
-| `sort` / `uniq` | 处理管道输入 | `cat a.txt | sort | uniq` |
-| `cut -d <sep> -f <fields> [file]` | 切分字段 | `cut -d , -f 1,3 data.csv` |
-| `tr <from> <to> [file]` | 字符替换 | `tr abc ABC words.txt` |
-| `sed s/<from>/<to>/[g] [file]` | 简化替换 | `sed s/foo/bar/g notes.txt` |
-| `echo` / `printf` | 输出文本，`printf`/`echo` 可识别 `\\n` | `printf "one\\ntwo"` |
-| `touch <file>` | 创建空文件或触碰已有文件 | `touch src/new.ts` |
-| `write <file> <text>` | 覆盖文件内容 | `write notes.txt hello` |
-| `append <file> <text>` | 追加一行内容 | `append notes.txt world` |
-| `tee <file>` | 将管道输入写入文件并回显 | `cat a.txt | tee b.txt` |
-| `cp <src> <dest>` | 复制文件 | `cp a.txt b.txt` |
-| `mv <src> <dest>` | 移动/重命名文件 | `mv a.txt docs/a.txt` |
-| `rm <file>` | 删除文件，最后一个文件受保护 | `rm notes.txt` |
-| `mkdir <dir>` | 创建目录元数据 | `mkdir src/components` |
-| `rmdir <dir>` | 删除空目录 | `rmdir src/empty` |
-| `storage` | 显示浏览器存储估算 | `storage` |
-| `date` | 输出浏览器时间 | `date` |
-| `history` | 输出当前会话历史 | `history` |
+| 命令                              | 说明                                   | 示例                        |
+| --------------------------------- | -------------------------------------- | --------------------------- |
+| `help`                            | 显示帮助                               | `help`                      |
+| `pwd`                             | 显示当前路径                           | `pwd`                       |
+| `cd <dir>`                        | 切换目录                               | `cd src`                    |
+| `ls [-a] [dir]`                   | 列出当前目录的直接项目                 | `ls src`                    |
+| `tree [dir]`                      | 输出目录树                             | `tree src`                  |
+| `find [term]`                     | 按路径片段搜索文件                     | `find component`            |
+| `open <file>`                     | 在编辑器中打开文件                     | `open src/App.tsx`          |
+| `cat` / `less <file>`             | 输出文件内容                           | `cat package.json`          |
+| `head [-n N] <file>`              | 输出前 N 行（默认 10）                 | `head -n 5 src/App.tsx`     |
+| `tail [-n N] <file>`              | 输出后 N 行（默认 10）                 | `tail -n 5 src/App.tsx`     |
+| `nl <file>`                       | 带行号输出                             | `nl src/App.tsx`            |
+| `wc <file>`                       | 输出行/词/字节统计                     | `wc src/App.tsx`            |
+| `grep <text> [file]`              | 不区分大小写搜索内容                   | `grep button src/App.tsx`   |
+| `sort` / `uniq`                   | 处理管道输入                           | `cat a.txt                  | sort       | uniq` |
+| `cut -d <sep> -f <fields> [file]` | 切分字段                               | `cut -d , -f 1,3 data.csv`  |
+| `tr <from> <to> [file]`           | 字符替换                               | `tr abc ABC words.txt`      |
+| `sed s/<from>/<to>/[g] [file]`    | 简化替换                               | `sed s/foo/bar/g notes.txt` |
+| `echo` / `printf`                 | 输出文本，`printf`/`echo` 可识别 `\\n` | `printf "one\\ntwo"`        |
+| `touch <file>`                    | 创建空文件或触碰已有文件               | `touch src/new.ts`          |
+| `write <file> <text>`             | 覆盖文件内容                           | `write notes.txt hello`     |
+| `append <file> <text>`            | 追加一行内容                           | `append notes.txt world`    |
+| `tee <file>`                      | 将管道输入写入文件并回显               | `cat a.txt                  | tee b.txt` |
+| `cp <src> <dest>`                 | 复制文件                               | `cp a.txt b.txt`            |
+| `mv <src> <dest>`                 | 移动/重命名文件                        | `mv a.txt docs/a.txt`       |
+| `rm <file>`                       | 删除文件，最后一个文件受保护           | `rm notes.txt`              |
+| `mkdir <dir>`                     | 创建目录元数据                         | `mkdir src/components`      |
+| `rmdir <dir>`                     | 删除空目录                             | `rmdir src/empty`           |
+| `storage`                         | 显示浏览器存储估算                     | `storage`                   |
+| `date`                            | 输出浏览器时间                         | `date`                      |
+| `history`                         | 输出当前会话历史                       | `history`                   |
 
 `grep`、`cat`、`head`、`tail`、`nl`、`wc`、`cut`、`tr` 和 `sed` 的一部分参数可从管道接收文本。命令实现刻意保持小而可预测；它们不保证与同名 Unix 工具的全部参数或边缘语义一致。
 

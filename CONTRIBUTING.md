@@ -55,6 +55,8 @@ npm run test:coverage
 npm run build
 ```
 
+仓库启用了 Husky：每次提交会自动对暂存文件执行 `eslint --fix` 与 `prettier --write`（lint-staged），格式不符的文件会被自动修正后纳入提交。请勿使用 `--no-verify` 绕过；如钩子未激活，运行一次 `npm install` 或 `npx husky`。
+
 覆盖率阈值配置在 `vitest.config.ts`。请提升关键路径覆盖，而不是为了通过检查而排除刚修改的生产代码。
 
 ## Pull Request 要求

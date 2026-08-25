@@ -12,7 +12,11 @@ describe('workspace paths', () => {
   })
 
   it.each([
-    ['src/App.tsx', 'tsx'], ['theme.CSS', 'css'], ['index.htm', 'html'], ['package.json', 'json'], ['README', 'json'],
+    ['src/App.tsx', 'tsx'],
+    ['theme.CSS', 'css'],
+    ['index.htm', 'html'],
+    ['package.json', 'json'],
+    ['README', 'json'],
   ] as const)('infers %s as %s', (path, type) => {
     expect(fileTypeFromPath(path)).toBe(type)
   })

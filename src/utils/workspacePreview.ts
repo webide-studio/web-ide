@@ -3,7 +3,11 @@ import type { RuntimeBuildResult } from '../services/projectRuntimeClient'
 import { parentPath } from './workspacePath'
 import { assetDataUrl, isBinaryAsset } from './workspaceAsset'
 
-export type PreviewDiagnostic = { level: 'warning' | 'error'; code: 'noHtml' | 'missingStylesheet' | 'missingScript' | 'missingAsset' | 'buildRequired' | 'runtimeError'; value?: string }
+export type PreviewDiagnostic = {
+  level: 'warning' | 'error'
+  code: 'noHtml' | 'missingStylesheet' | 'missingScript' | 'missingAsset' | 'buildRequired' | 'runtimeError'
+  value?: string
+}
 export type WorkspacePreview = { document: string; diagnostics: PreviewDiagnostic[] }
 export type PreviewOptions = { allowNetwork?: boolean; runtime?: RuntimeBuildResult; htmlEntryPath?: string }
 
@@ -36,7 +40,9 @@ document.addEventListener('click', (event) => { if (!orbitInspecting || !(event.
 </script>`
 }
 
-function isExternalUrl(value: string) { return /^(?:https?:)?\/\//i.test(value) }
+function isExternalUrl(value: string) {
+  return /^(?:https?:)?\/\//i.test(value)
+}
 
 function inlineAssetUrls(content: string, from: string, files: WorkspaceFile[]) {
   return content.replace(/url\(\s*(['"]?)([^'"\s)]+)\1\s*\)/gi, (match, quote: string, source: string) => {
@@ -46,17 +52,30 @@ function inlineAssetUrls(content: string, from: string, files: WorkspaceFile[]) 
   })
 }
 
-export function buildWorkspacePreview(files: WorkspaceFile[], { allowNetwork = false, runtime, htmlEntryPath }: PreviewOptions = {}): WorkspacePreview {
-  const diagnostics: PreviewDiagnostic[] = runtime?.diagnostics.map((value) => ({ level: 'error', code: 'runtimeError', value })) ?? []
-  const htmlFile = (htmlEntryPath ? files.find((file) => file.path === htmlEntryPath && file.type === 'html') : undefined) ?? files.find((file) => file.path.toLowerCase() === 'index.html') ?? files.find((file) => file.type === 'html')
+export function buildWorkspacePreview(
+  files: WorkspaceFile[],
+  { allowNetwork = false, runtime, htmlEntryPath }: PreviewOptions = {},
+): WorkspacePreview {
+  const diagnostics: PreviewDiagnostic[] =
+    runtime?.diagnostics.map((value) => ({ level: 'error', code: 'runtimeError', value })) ?? []
+  const htmlFile =
+    (htmlEntryPath ? files.find((file) => file.path === htmlEntryPath && file.type === 'html') : undefined) ??
+    files.find((file) => file.path.toLowerCase() === 'index.html') ??
+    files.find((file) => file.type === 'html')
   const styles = files.filter((file) => file.path.toLowerCase().endsWith('.css'))
   if (!htmlFile) {
     if (runtime?.javascript) {
       const css = runtime.css ? `<style>${runtime.css}</style>` : ''
-      return { document: `<!doctype html><html><head>${css}</head><body><div id="root"></div><script>${runtime.javascript}</script>${previewBridge()}</body></html>`, diagnostics }
+      return {
+        document: `<!doctype html><html><head>${css}</head><body><div id="root"></div><script>${runtime.javascript}</script>${previewBridge()}</body></html>`,
+        diagnostics,
+      }
     }
     diagnostics.push({ level: 'warning', code: 'noHtml' })
-    return { document: `<!doctype html><html><body><main data-orbit-empty-preview></main>${previewBridge()}</body></html>`, diagnostics }
+    return {
+      document: `<!doctype html><html><body><main data-orbit-empty-preview></main>${previewBridge()}</body></html>`,
+      diagnostics,
+    }
   }
 
   const document = new DOMParser().parseFromString(htmlFile.content, 'text/html')
@@ -65,7 +84,8 @@ export function buildWorkspacePreview(files: WorkspaceFile[], { allowNetwork = f
     const path = resolvePath(link.getAttribute('href') ?? '', htmlFile.path)
     const style = styles.find((file) => file.path === path)
     if (!style) {
-      if (!allowNetwork) diagnostics.push({ level: 'warning', code: 'missingStylesheet', value: link.getAttribute('href') ?? '' })
+      if (!allowNetwork)
+        diagnostics.push({ level: 'warning', code: 'missingStylesheet', value: link.getAttribute('href') ?? '' })
       return
     }
     const element = document.createElement('style')
@@ -73,11 +93,13 @@ export function buildWorkspacePreview(files: WorkspaceFile[], { allowNetwork = f
     injected.add(style.path)
     link.replaceWith(element)
   })
-  styles.filter((style) => !injected.has(style.path)).forEach((style) => {
-    const element = document.createElement('style')
-    element.textContent = inlineAssetUrls(style.content, style.path, files)
-    document.head.append(element)
-  })
+  styles
+    .filter((style) => !injected.has(style.path))
+    .forEach((style) => {
+      const element = document.createElement('style')
+      element.textContent = inlineAssetUrls(style.content, style.path, files)
+      document.head.append(element)
+    })
 
   document.querySelectorAll('script[src]').forEach((script) => {
     const source = script.getAttribute('src') ?? ''
@@ -104,20 +126,23 @@ export function buildWorkspacePreview(files: WorkspaceFile[], { allowNetwork = f
     script.removeAttribute('src')
     script.textContent = file.content
   })
-  document.querySelectorAll('img[src], audio[src], video[src], source[src], track[src], link[rel~="icon"][href]').forEach((element) => {
-    const attribute = element.hasAttribute('href') ? 'href' : 'src'
-    const source = element.getAttribute(attribute) ?? ''
-    if (!source || source.startsWith('data:') || source.startsWith('#') || (isExternalUrl(source) && allowNetwork)) return
-    const file = files.find((item) => item.path === resolvePath(source, htmlFile.path))
-    if (file && isBinaryAsset(file)) {
-      element.setAttribute(attribute, assetDataUrl(file)!)
-      return
-    }
-    if (!allowNetwork) {
-      diagnostics.push({ level: 'warning', code: 'missingAsset', value: source })
-      element.removeAttribute(attribute)
-    }
-  })
+  document
+    .querySelectorAll('img[src], audio[src], video[src], source[src], track[src], link[rel~="icon"][href]')
+    .forEach((element) => {
+      const attribute = element.hasAttribute('href') ? 'href' : 'src'
+      const source = element.getAttribute(attribute) ?? ''
+      if (!source || source.startsWith('data:') || source.startsWith('#') || (isExternalUrl(source) && allowNetwork))
+        return
+      const file = files.find((item) => item.path === resolvePath(source, htmlFile.path))
+      if (file && isBinaryAsset(file)) {
+        element.setAttribute(attribute, assetDataUrl(file)!)
+        return
+      }
+      if (!allowNetwork) {
+        diagnostics.push({ level: 'warning', code: 'missingAsset', value: source })
+        element.removeAttribute(attribute)
+      }
+    })
   if (runtime?.javascript && !document.querySelector('script[data-orbit-runtime]')) {
     const script = document.createElement('script')
     script.dataset.orbitRuntime = 'true'

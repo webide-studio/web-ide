@@ -1,0 +1,16 @@
+{
+  "printWidth": 120,
+  "tabWidth": 2,
+  "trailingComma": "all",
+  "endOfLine": "lf",
+  "overrides": [
+    {
+      "files": ["**/*.ts"],
+      "options": { "semi": false, "singleQuote": true }
+    },
+    {
+      "files": ["**/*.tsx"],
+      "options": { "semi": true, "singleQuote": false }
+    }
+  ]
+}

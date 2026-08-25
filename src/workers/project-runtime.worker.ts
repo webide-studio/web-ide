@@ -1,10 +1,9 @@
 import * as esbuild from 'esbuild-wasm'
 import wasmUrl from 'esbuild-wasm/esbuild.wasm?url'
 import type { WorkspaceFile } from '../types/workspace'
+import type { RuntimeBuildResult, RuntimeRpc } from '../types/runtimeRpc'
+import { serveRpc } from './rpc'
 import { assetDataUrl, isBinaryAsset } from '../utils/workspaceAsset'
-
-type RuntimeBuildResult = { entryPath?: string; javascript?: string; css?: string; diagnostics: string[] }
-type RuntimeRequest = { id: number; files: WorkspaceFile[]; htmlEntryPath?: string }
 
 let initialized: Promise<void> | null = null
 
@@ -64,14 +63,27 @@ function normalizePath(path: string) {
   return parts.join('/')
 }
 
-function parent(path: string) { return path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '' }
-function candidates(path: string) { return [path, ...['.ts', '.tsx', '.js', '.jsx', '.json', '.css'].map((extension) => `${path}${extension}`), ...['index.ts', 'index.tsx', 'index.js', 'index.jsx'].map((name) => `${path}/${name}`)] }
+function parent(path: string) {
+  return path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
+}
+function candidates(path: string) {
+  return [
+    path,
+    ...['.ts', '.tsx', '.js', '.jsx', '.json', '.css'].map((extension) => `${path}${extension}`),
+    ...['index.ts', 'index.tsx', 'index.js', 'index.jsx'].map((name) => `${path}/${name}`),
+  ]
+}
 function findEntry(files: WorkspaceFile[], htmlEntryPath?: string) {
-  const html = (htmlEntryPath ? files.find((file) => file.path === htmlEntryPath) : undefined) ?? files.find((file) => file.path === 'index.html')
+  const html =
+    (htmlEntryPath ? files.find((file) => file.path === htmlEntryPath) : undefined) ??
+    files.find((file) => file.path === 'index.html')
   const source = html?.content.match(/<script[^>]+src=["']([^"']+)["'][^>]*>/i)?.[1]
   const normalized = source ? normalizePath(source) : ''
   if (normalized && files.some((file) => file.path === normalized)) return normalized
-  return files.find((file) => /(^|\/)(main|index)\.(tsx|ts|jsx|js)$/i.test(file.path))?.path ?? files.find((file) => /\.(tsx|ts|jsx|js)$/i.test(file.path))?.path
+  return (
+    files.find((file) => /(^|\/)(main|index)\.(tsx|ts|jsx|js)$/i.test(file.path))?.path ??
+    files.find((file) => /\.(tsx|ts|jsx|js)$/i.test(file.path))?.path
+  )
 }
 
 async function ensureEsbuild() {
@@ -95,42 +107,81 @@ async function build(files: WorkspaceFile[], htmlEntryPath?: string): Promise<Ru
       target: ['es2020'],
       jsx: 'automatic',
       jsxImportSource: 'react',
-      plugins: [{ name: 'workspace-files', setup(plugin) {
-        plugin.onResolve({ filter: /.*/ }, (args) => {
-          if (args.path === 'orbit:react-internal') return { path: 'react-internal', namespace: 'orbit-runtime' }
-          if (args.path === 'react') return { path: 'react', namespace: 'orbit-runtime' }
-          if (args.path === 'react-dom/client') return { path: 'react-dom-client', namespace: 'orbit-runtime' }
-          if (args.path === 'react/jsx-runtime' || args.path === 'react/jsx-dev-runtime') return { path: 'react', namespace: 'orbit-runtime' }
-          if (!args.path.startsWith('.') && !args.path.startsWith('/')) return { errors: [{ text: `Unsupported package import: ${args.path}` }] }
-          const request = args.path.startsWith('/') ? normalizePath(args.path) : normalizePath(`${parent(args.importer)}/${args.path}`)
-          const resolved = candidates(request).find((path) => filesByPath.has(path))
-          const file = resolved ? filesByPath.get(resolved) : undefined
-          return resolved ? { path: resolved, namespace: isBinaryAsset(file!) ? 'asset' : 'workspace' } : { errors: [{ text: `Workspace module not found: ${args.path}` }] }
-        })
-        plugin.onLoad({ filter: /.*/, namespace: 'orbit-runtime' }, (args) => ({ contents: args.path === 'react-dom-client' ? reactDomRuntime : args.path === 'react-internal' ? reactInternalRuntime : reactRuntime, loader: 'js' }))
-        plugin.onLoad({ filter: /.*/, namespace: 'workspace' }, (args) => {
-          const file = filesByPath.get(args.path)
-          if (!file) return { errors: [{ text: `Workspace module not found: ${args.path}` }] }
-          const extension = args.path.split('.').at(-1)?.toLowerCase()
-          const loader = extension === 'tsx' || extension === 'jsx' ? 'tsx' : extension === 'ts' ? 'ts' : extension === 'json' ? 'json' : extension === 'css' ? 'css' : 'js'
-          return { contents: file.content, loader }
-        })
-        plugin.onLoad({ filter: /.*/, namespace: 'asset' }, (args) => {
-          const file = filesByPath.get(args.path)
-          return file ? { contents: `export default ${JSON.stringify(assetDataUrl(file))};`, loader: 'js' } : { errors: [{ text: `Workspace asset not found: ${args.path}` }] }
-        })
-      }}],
+      plugins: [
+        {
+          name: 'workspace-files',
+          setup(plugin) {
+            plugin.onResolve({ filter: /.*/ }, (args) => {
+              if (args.path === 'orbit:react-internal') return { path: 'react-internal', namespace: 'orbit-runtime' }
+              if (args.path === 'react') return { path: 'react', namespace: 'orbit-runtime' }
+              if (args.path === 'react-dom/client') return { path: 'react-dom-client', namespace: 'orbit-runtime' }
+              if (args.path === 'react/jsx-runtime' || args.path === 'react/jsx-dev-runtime')
+                return { path: 'react', namespace: 'orbit-runtime' }
+              if (!args.path.startsWith('.') && !args.path.startsWith('/'))
+                return { errors: [{ text: `Unsupported package import: ${args.path}` }] }
+              const request = args.path.startsWith('/')
+                ? normalizePath(args.path)
+                : normalizePath(`${parent(args.importer)}/${args.path}`)
+              const resolved = candidates(request).find((path) => filesByPath.has(path))
+              const file = resolved ? filesByPath.get(resolved) : undefined
+              return resolved
+                ? { path: resolved, namespace: isBinaryAsset(file!) ? 'asset' : 'workspace' }
+                : { errors: [{ text: `Workspace module not found: ${args.path}` }] }
+            })
+            plugin.onLoad({ filter: /.*/, namespace: 'orbit-runtime' }, (args) => ({
+              contents:
+                args.path === 'react-dom-client'
+                  ? reactDomRuntime
+                  : args.path === 'react-internal'
+                    ? reactInternalRuntime
+                    : reactRuntime,
+              loader: 'js',
+            }))
+            plugin.onLoad({ filter: /.*/, namespace: 'workspace' }, (args) => {
+              const file = filesByPath.get(args.path)
+              if (!file) return { errors: [{ text: `Workspace module not found: ${args.path}` }] }
+              const extension = args.path.split('.').at(-1)?.toLowerCase()
+              const loader =
+                extension === 'tsx' || extension === 'jsx'
+                  ? 'tsx'
+                  : extension === 'ts'
+                    ? 'ts'
+                    : extension === 'json'
+                      ? 'json'
+                      : extension === 'css'
+                        ? 'css'
+                        : 'js'
+              return { contents: file.content, loader }
+            })
+            plugin.onLoad({ filter: /.*/, namespace: 'asset' }, (args) => {
+              const file = filesByPath.get(args.path)
+              return file
+                ? { contents: `export default ${JSON.stringify(assetDataUrl(file))};`, loader: 'js' }
+                : { errors: [{ text: `Workspace asset not found: ${args.path}` }] }
+            })
+          },
+        },
+      ],
     })
     const javascript = result.outputFiles.find((file) => file.path.endsWith('.js'))?.text
     const css = result.outputFiles.find((file) => file.path.endsWith('.css'))?.text
     return { entryPath, javascript, css, diagnostics: [] }
   } catch (error) {
-    const errors = error instanceof Error && 'errors' in error ? (error as { errors?: Array<{ text?: string; location?: { file?: string; line?: number; column?: number } }> }).errors : undefined
-    return { entryPath, diagnostics: errors?.map((item) => `${item.location?.file ?? entryPath}:${item.location?.line ?? 0}:${item.location?.column ?? 0} ${item.text ?? ''}`) ?? [error instanceof Error ? error.message : 'Runtime build failed'] }
+    const errors =
+      error instanceof Error && 'errors' in error
+        ? (error as { errors?: Array<{ text?: string; location?: { file?: string; line?: number; column?: number } }> })
+            .errors
+        : undefined
+    return {
+      entryPath,
+      diagnostics: errors?.map(
+        (item) =>
+          `${item.location?.file ?? entryPath}:${item.location?.line ?? 0}:${item.location?.column ?? 0} ${item.text ?? ''}`,
+      ) ?? [error instanceof Error ? error.message : 'Runtime build failed'],
+    }
   }
 }
 
-self.addEventListener('message', async (event: MessageEvent<RuntimeRequest>) => {
-  try { self.postMessage({ id: event.data.id, result: await build(event.data.files, event.data.htmlEntryPath) }) }
-  catch (error) { self.postMessage({ id: event.data.id, error: error instanceof Error ? error.message : 'Runtime worker failed' }) }
-})
+serveRpc({
+  build: ({ files, htmlEntryPath }) => build(files, htmlEntryPath),
+} satisfies Pick<RuntimeRpc, 'build'>)

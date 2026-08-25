@@ -67,19 +67,38 @@ export async function importWorkspaceArchive(archive: Blob): Promise<WorkspaceSn
     const content = binary ? bytesToBase64(bytes) : new TextDecoder().decode(bytes)
     totalBytes += bytes.byteLength
     if (totalBytes > maxArchiveBytes) throw new WorkspaceArchiveException('archiveTooLarge')
-    files.push({ id: id('file', index), name: path.split('/').at(-1) ?? path, path, type: binary ? 'asset' : fileTypeFromPath(path), content, ...(binary ? { encoding: 'base64' as const, mimeType: mimeTypeFromPath(path) } : {}) })
+    files.push({
+      id: id('file', index),
+      name: path.split('/').at(-1) ?? path,
+      path,
+      type: binary ? 'asset' : fileTypeFromPath(path),
+      content,
+      ...(binary ? { encoding: 'base64' as const, mimeType: mimeTypeFromPath(path) } : {}),
+    })
   }
 
-  const explicitFolders = entries.filter((entry) => entry.dir).map((entry) => archivePath(entry.name)).filter((path): path is string => Boolean(path))
+  const explicitFolders = entries
+    .filter((entry) => entry.dir)
+    .map((entry) => archivePath(entry.name))
+    .filter((path): path is string => Boolean(path))
   const paths = new Set([...explicitFolders, ...addParentFolders(files.map((file) => file.path))])
-  const folders: WorkspaceFolder[] = [...paths].sort((left, right) => left.localeCompare(right)).map((path, index) => ({ id: id('folder', index), name: path.split('/').at(-1) ?? path, path }))
+  const folders: WorkspaceFolder[] = [...paths]
+    .sort((left, right) => left.localeCompare(right))
+    .map((path, index) => ({ id: id('folder', index), name: path.split('/').at(-1) ?? path, path }))
   return { files, folders }
 }
 
 export async function exportWorkspaceArchive({ files, folders }: WorkspaceSnapshot) {
   const zip = new JSZip()
   folders.forEach((folder) => zip.folder(folder.path))
-  files.forEach((file) => zip.file(file.path, file.encoding === 'base64' ? Uint8Array.from(atob(file.content), (character) => character.charCodeAt(0)) : file.content))
+  files.forEach((file) =>
+    zip.file(
+      file.path,
+      file.encoding === 'base64'
+        ? Uint8Array.from(atob(file.content), (character) => character.charCodeAt(0))
+        : file.content,
+    ),
+  )
   return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } })
 }
 

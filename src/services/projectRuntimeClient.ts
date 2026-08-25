@@ -1,39 +1,21 @@
+import type { RuntimeRpc } from '../types/runtimeRpc'
 import type { WorkspaceFile } from '../types/workspace'
+import { createRpcClient } from '../workers/rpc'
 
-export type RuntimeBuildResult = { entryPath?: string; javascript?: string; css?: string; diagnostics: string[] }
+export type { RuntimeBuildResult } from '../types/runtimeRpc'
 
+const createRuntimeWorker = () =>
+  new Worker(new URL('../workers/project-runtime.worker.ts', import.meta.url), { type: 'module' })
+
+/** 项目运行时客户端：`RuntimeRpc` 契约的类型化代理。 */
 export class ProjectRuntimeClient {
-  private worker = new Worker(new URL('../workers/project-runtime.worker.ts', import.meta.url), { type: 'module' })
-  private sequence = 0
-  private pending = new Map<number, { resolve: (result: RuntimeBuildResult) => void; reject: (reason: Error) => void }>()
-
-  constructor() {
-    this.worker.addEventListener('message', (event: MessageEvent<{ id: number; result?: RuntimeBuildResult; error?: string }>) => {
-      const request = this.pending.get(event.data.id)
-      if (!request) return
-      this.pending.delete(event.data.id)
-      if (event.data.error) request.reject(new Error(event.data.error))
-      else request.resolve(event.data.result ?? { diagnostics: [] })
-    })
-    this.worker.addEventListener('error', (event) => {
-      const error = new Error(event.message || 'Project runtime worker stopped unexpectedly')
-      this.pending.forEach((request) => request.reject(error))
-      this.pending.clear()
-    })
-  }
+  private rpc = createRpcClient<RuntimeRpc>(createRuntimeWorker)
 
   build(files: WorkspaceFile[], htmlEntryPath?: string) {
-    return new Promise<RuntimeBuildResult>((resolve, reject) => {
-      const id = this.sequence++
-      this.pending.set(id, { resolve, reject })
-      this.worker.postMessage({ id, files, htmlEntryPath })
-    })
+    return this.rpc.build({ files, htmlEntryPath })
   }
 
   dispose() {
-    const error = new Error('Project runtime worker was disposed')
-    this.pending.forEach((request) => request.reject(error))
-    this.pending.clear()
-    this.worker.terminate()
+    this.rpc.dispose()
   }
 }

@@ -11,5 +11,9 @@ export function loadAppMode(): AppMode {
 }
 
 export function saveAppMode(mode: AppMode) {
-  try { localStorage.setItem(storageKey, mode) } catch { /* preference persistence is optional */ }
+  try {
+    localStorage.setItem(storageKey, mode)
+  } catch {
+    /* preference persistence is optional */
+  }
 }

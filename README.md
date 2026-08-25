@@ -19,9 +19,15 @@ Orbit Web IDE 将编辑器、文件工作区、浏览器沙盒终端与 PWA 能�
 - **双端体验**：桌面端可拖拽调整资源管理器、预览和终端尺寸；窄屏下改为适配移动端的覆盖式面板。
 - **国际化与 PWA**：界面支持中文和英文；支持安装、离线缓存与新版本提示。
 - **按需加载**：编辑器语言、终端、预览和命令面板均采用 `React.lazy` 与 `Suspense` 拆分。
-- **本地 Git 与 CI 基础**：浏览器端 Git 支持初始化、暂存、提交、分支和历史；GitHub Actions 质量工作流会在远程仓库中执行 lint、测试和生产构建。
-- **Agent 工具接口**：以 JSON Schema 暴露安全的工作区与浏览器沙盒终端工具，支持读取、搜索、写入、精确编辑、移动、删除和受限命令执行，带统一结果、路径边界和写入前置条件。
-- **多提供商 AI 与 SOLO 模式**：支持 OpenAI 兼容、Anthropic Messages、Google Gemini 及自定义 API 地址/模型；可在完整 IDE 与沉浸式 SOLO 对话界面之间切换，采用会话级 BYOK，密钥不进入持久化工作区。
+- **本地 Git 与 CI 集成**：浏览器端 Git 支持初始化、暂存、提交、分支和历史；GitHub Actions 面板可在 IDE 内查看工作流运行与任务（jobs）的实时状态、流式查看任务日志（自动清理 ANSI、吸底滚动、失败行高亮定位），运行进行中时自动刷新，令牌仅保留在当前会话。AI Agent 可通过只读工具自主查询 CI 状态、定位失败任务并读取日志摘录辅助修复。
+- **Agent 工具接口**：以 JSON Schema 暴露安全的工作区与浏览器沙盒终端工具，支持读取、搜索、写入、精确编辑、移动、删除和受限命令执行，带统一结果、路径边界和写入前置条件；Agent 可维护会话级待办计划并在需要决策时向用户提问。
+- **多提供商 AI 与 SOLO 模式**：支持 OpenAI 兼容、Anthropic Messages、Google Gemini 及自定义 API 地址/模型；可在完整 IDE 与沉浸式 SOLO 对话界面之间切换，采用会话级 BYOK，密钥不进入任何持久化存储。
+- **AI 流式输出与思考过程**：三大协议均通过 SSE 增量解析实现逐字流式输出；推理模型的思考过程（Anthropic extended thinking、Gemini thought summaries、OpenAI 兼容 `reasoning_content`）被单独捕获并以可折叠的“思考过程”区块渲染。
+- **AI 多会话管理**：每个工作区对应一个会话组，组内可创建多个独立会话；会话自动以首条消息命名，支持切换、重命名、删除并持久化到本地存储，切换工作区时自动跟随所属会话组。
+- **Agent 审批模式**：安全模式（所有操作需审批）、普通模式（默认；常规编辑自动执行、危险操作需确认）与 YOLO 模式（全部自动执行）可随时切换，选择会被记住。
+- **聊天 Markdown 渲染**：AI 回复支持完整 Markdown 与 GFM 扩展（表格、任务列表等），代码块、链接（新标签页安全打开）和思考过程均有配套样式。
+- **多工作区**：在顶栏创建、切换、重命名和删除命名工作区；每个工作区拥有独立的 OPFS 存储作用域与会话组，历史数据自动迁移为默认工作区。
+- **图标系统**：界面图标统一采用 Phosphor Icons，中英文界面与语义状态色保持一致。
 
 > **重要边界**：终端是受限的浏览器内模拟环境，不是 Bash、PowerShell 或 Node.js 运行时。项目运行时能构建工作区内的 TS/JS/JSX/CSS 与相对模块，并提供一个面向常见示例的轻量 React 风格兼容层；它不是 Vite/Node.js，不能安装 npm 依赖、执行服务端 API、使用 Vite 插件或替代完整 React 生态。
 
@@ -44,15 +50,17 @@ Vite 会在终端输出本地访问地址。开发服务器通常使用 `http://
 
 ### 常用命令
 
-| 命令 | 用途 |
-| --- | --- |
-| `npm run dev` | 启动开发服务器 |
-| `npm run build` | 执行 TypeScript 类型检查并构建生产产物 |
-| `npm run preview` | 本地预览生产构建 |
-| `npm run lint` | 运行 ESLint |
-| `npm test` | 运行 Vitest 测试套件 |
-| `npm run test:watch` | 以监听模式运行测试 |
-| `npm run test:coverage` | 生成 V8 覆盖率报告 |
+| 命令                    | 用途                                   |
+| ----------------------- | -------------------------------------- |
+| `npm run dev`           | 启动开发服务器                         |
+| `npm run build`         | 执行 TypeScript 类型检查并构建生产产物 |
+| `npm run preview`       | 本地预览生产构建                       |
+| `npm run lint`          | 运行 ESLint                            |
+| `npm run format`        | 使用 Prettier 格式化整个代码库         |
+| `npm run format:check`  | 只校验格式，不写入                     |
+| `npm test`              | 运行 Vitest 测试套件                   |
+| `npm run test:watch`    | 以监听模式运行测试                     |
+| `npm run test:coverage` | 生成 V8 覆盖率报告                     |
 
 覆盖率 HTML 报告生成在 `coverage/index.html`，构建产物生成在 `dist/`；两者均不应提交到版本库。
 
@@ -62,6 +70,8 @@ Vite 会在终端输出本地访问地址。开发服务器通常使用 `http://
 
 首次打开时，应用将示例文件写入 OPFS。之后的编辑会延迟保存，按下 <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>S</kbd> 可立即保存。底部状态栏会显示 OPFS 或内存模式，以及保存状态。
 
+顶栏提供多工作区管理：下拉切换、`+` 新建（带独立种子项目）、重命名和删除。每个工作区在 OPFS 中拥有独立的存储作用域，互不干扰；删除最后一个工作区会自动重建默认工作区。在此功能引入前保存的历史数据会自动成为默认工作区，无需迁移。
+
 OPFS 数据按浏览器、站点 Origin 与用户配置文件隔离。清除该站点的浏览器存储、使用隐私窗口，或切换浏览器/设备，都可能使工作区不可用。
 
 资源管理器工具栏提供完整的工作区迁移操作：导入 ZIP、上传资产、导出 ZIP、下载当前文件和恢复示例工作区。图片、音视频、PDF、字体、WASM、压缩包及常见二进制扩展名会以 Base64 与 MIME 元数据作为二进制资产存储；图片、音频、视频和 PDF 可直接查看，其他资产可下载。单次上传的每个资产最大 10 MiB；ZIP 最多包含 1,000 个文件，解压后最大 25 MiB。导入或重置会替换整个工作区，执行前请先导出备份。当前版本仍不提供云同步。
@@ -70,7 +80,9 @@ OPFS 数据按浏览器、站点 Origin 与用户配置文件隔离。清除该�
 
 顶部的 `SOLO` 按钮可从 IDE 进入全屏对话体验；SOLO 顶部的“打开 IDE”可随时返回。模式选择会保存在当前浏览器，工作区、已配置的提供商和当前会话不会因切换而丢失。
 
-SOLO 提供可访问的提供商切换与设置入口、对话引导、自动滚动、Enter 发送/Shift+Enter 换行、停止正在进行的请求、复制消息、重新生成和新建对话。SOLO 对话不会写入 OPFS 或本地存储，刷新页面即清除；提供商元数据保存在本地，API Key 仍只保留在当前浏览器会话内。详见 [AI 提供商](docs/AI_PROVIDERS.md)。
+两个界面共享同一套 AI 会话模型：聊天区顶部的会话栏提供下拉切换、`+` 新建、重命名与删除；每个工作区对应一个会话组，组内会话相互独立。发送首条消息时若无会话会自动创建，并以消息内容自动命名。SOLO 底部的“新建对话”即创建新会话；AI 面板的“清空对话”只清空当前激活的会话。
+
+AI 回复以 Markdown 渲染（支持表格等 GFM 扩展）；推理模型的思考过程会实时流入独立的“思考过程”折叠区块，流式期间保持展开并显示动画，完成后保留供回看。会话内容持久化在本地存储中，刷新页面不丢失；API Key 仍只保留在当前浏览器会话内。详见 [AI 提供商](docs/AI_PROVIDERS.md)。
 
 ### 编辑器
 
@@ -80,14 +92,14 @@ SOLO 提供可访问的提供商切换与设置入口、对话引导、自动滚
 
 快捷键包括：
 
-| 快捷键 | 操作 |
-| --- | --- |
-| <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>S</kbd> | 保存当前文件 |
-| <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>P</kbd> 或 <kbd>K</kbd> | 打开命令面板 |
-| <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>/</kbd> | 切换注释 |
-| <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>]</kbd> / <kbd>[</kbd> | 增加 / 减少缩进 |
-| <kbd>Tab</kbd> | 缩进或使用编辑器补全 |
-| <kbd>Shift</kbd> + <kbd>Alt</kbd> + <kbd>F</kbd> | 格式化当前文档 |
+| 快捷键                                                      | 操作                 |
+| ----------------------------------------------------------- | -------------------- |
+| <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>S</kbd>                 | 保存当前文件         |
+| <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>P</kbd> 或 <kbd>K</kbd> | 打开命令面板         |
+| <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>/</kbd>                 | 切换注释             |
+| <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>]</kbd> / <kbd>[</kbd>  | 增加 / 减少缩进      |
+| <kbd>Tab</kbd>                                              | 缩进或使用编辑器补全 |
+| <kbd>Shift</kbd> + <kbd>Alt</kbd> + <kbd>F</kbd>            | 格式化当前文档       |
 
 编辑器工具栏支持调整字号、切换自动换行、格式化和保存。字号与换行偏好会保存在当前浏览器；大文件模式会关闭格式化及部分高成本编辑器扩展。格式化基于按需加载的 Prettier，支持 TypeScript/JavaScript、JSON、CSS/SCSS、HTML/SVG、Markdown 和 YAML；不支持或语法无效的文件会显示明确反馈。
 
@@ -97,12 +109,12 @@ SOLO 提供可访问的提供商切换与设置入口、对话引导、自动滚
 
 支持以下内建命令：
 
-| 类别 | 命令 |
-| --- | --- |
-| 导航与查看 | `help`、`pwd`、`cd`、`ls`、`tree`、`find`、`open` |
+| 类别       | 命令                                                                                  |
+| ---------- | ------------------------------------------------------------------------------------- |
+| 导航与查看 | `help`、`pwd`、`cd`、`ls`、`tree`、`find`、`open`                                     |
 | 读取与过滤 | `cat`、`less`、`head`、`tail`、`nl`、`wc`、`grep`、`cut`、`tr`、`sed`、`sort`、`uniq` |
-| 文件与目录 | `touch`、`write`、`append`、`cp`、`mv`、`rm`、`mkdir`、`rmdir`、`tee` |
-| 会话与信息 | `history`、`date`、`storage`、`clear`、`echo`、`printf` |
+| 文件与目录 | `touch`、`write`、`append`、`cp`、`mv`、`rm`、`mkdir`、`rmdir`、`tee`                 |
+| 会话与信息 | `history`、`date`、`storage`、`clear`、`echo`、`printf`                               |
 
 管道 `|` 将前一个命令的标准输出传给下一个命令，例如：
 
@@ -132,18 +144,23 @@ printf "one\\ntwo" >> notes.txt
 
 ```mermaid
 flowchart LR
-  UI[React UI / Tailwind] --> Store[Zustand store]
+  UI[React UI / Tailwind] --> Store[Zustand stores]
   Store --> OPFSClient[OPFS client]
-  OPFSClient --> OPFSWorker[OPFS Web Worker]
+  OPFSClient -->|RPC| OPFSWorker[OPFS Web Worker]
   OPFSWorker --> OPFS[(Origin Private File System)]
   UI --> Editor[CodeMirror 6]
   UI --> Terminal[xterm.js]
   Terminal --> TerminalClient[Sandbox client]
-  TerminalClient --> TerminalWorker[Terminal Web Worker]
+  TerminalClient -->|RPC| TerminalWorker[Terminal Web Worker]
   TerminalWorker --> Store
   UI --> RuntimeClient[Project runtime client]
-  RuntimeClient --> RuntimeWorker[esbuild Web Worker]
+  RuntimeClient -->|RPC| RuntimeWorker[esbuild Web Worker]
   RuntimeWorker --> Preview[Sandboxed iframe]
+  UI --> AgentLoop[AI agent loop]
+  AgentLoop --> ToolRegistry[Agent tool registry]
+  ToolRegistry --> GitHubTools[GitHub Actions tools]
+  AgentLoop --> ProtocolRegistry[AI protocol registry]
+  ProtocolRegistry --> Providers[OpenAI / Anthropic / Gemini SSE]
   UI --> I18n[i18next]
   PWA[Workbox service worker] --> UI
 ```
@@ -152,27 +169,36 @@ flowchart LR
 GitHub 端到端交付集成的安全边界与演进计划参见 [GitHub 集成路线](docs/GITHUB_INTEGRATION.md)。
 Agent 工具协议、调用方式与安全保护参见 [Agent 工具接口](docs/AGENT_TOOLS.md)。
 AI 提供商协议、配置方式与 BYOK 安全边界参见 [AI 提供商](docs/AI_PROVIDERS.md)。
+测试策略、覆盖率门槛与手工冒烟清单参见 [测试指南](docs/TESTING.md)。
 
 ## 项目结构
 
 ```text
 src/
-├── components/       # IDE、终端与 PWA 界面组件
+├── components/       # IDE、终端、PWA、AI 聊天与提问卡片等共享组件
 ├── data/             # 初始工作区与预览数据
 ├── i18n/             # UI 与终端消息翻译
-├── services/         # Worker 客户端适配层
-├── stores/           # Zustand 工作区状态
-├── types/            # 跨模块领域类型
-├── utils/            # 路径、资产编码与工作区归档工具
-├── workers/          # OPFS、终端沙盒与项目运行时 Worker
+├── services/
+│   ├── agent/        # Agent 工具模块注册中心（工作区/终端/GitHub/交互）
+│   ├── ai/           # AI 协议模块注册中心（OpenAI 兼容/Anthropic/Gemini + 通用循环）
+│   ├── *Client.ts    # Worker RPC 类型化客户端代理（OPFS/终端沙盒/esbuild 构建）
+│   └── browserGit*   # 浏览器端 Git 封装
+├── stores/
+│   ├── ide/          # IDE 状态（按 slice 组合：文档/工作区/界面/Git + 保存队列）
+│   └── *.ts          # AI 会话、GitHub 会话连接、Agent 待办等 store
+├── types/            # 跨模块领域类型与 Worker RPC 契约（*Rpc.ts）
+├── utils/            # 路径、资产编码、日志文本与归档工具
+├── workers/          # 统一 RPC 层（rpc.ts）+ OPFS/终端沙盒/项目运行时 Worker
 └── test/             # Vitest 测试初始化
-docs/                 # 架构、终端、测试与开源治理文档
-.github/              # Issue 与 Pull Request 模板
+docs/                 # 架构、终端、AI、Agent、测试与开源治理文档
+.github/              # Issue 与 Pull Request 模板、质量工作流
 ```
 
 ## 质量保障
 
 测试使用 Vitest、jsdom 和 React Testing Library。当前覆盖率门槛为：行、函数、语句不低于 80%，分支不低于 75%。测试策略、范围和本地排错步骤见 [测试指南](docs/TESTING.md)。
+
+代码风格由 Prettier 强制执行（`.ts` 无分号单引号，`.tsx` 分号双引号），ESLint 通过 `eslint-config-prettier` 关闭冲突规则、专注代码质量。仓库启用了 Husky 钩子：每次提交前会对暂存文件自动运行 `eslint --fix` 与 `prettier --write`（由 lint-staged 驱动），因此提交中的文件始终是格式化且通过静态检查的。
 
 提交前请至少运行：
 

@@ -4,7 +4,7 @@ Describe the user-visible result and the problem it solves.
 
 ## Changes
 
-- 
+-
 
 ## Validation
 

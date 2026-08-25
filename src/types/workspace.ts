@@ -22,6 +22,13 @@ export type WorkspaceSnapshot = {
   folders: WorkspaceFolder[]
 }
 
+export type WorkspaceMeta = {
+  id: string
+  /** Empty means "use the localized default label". */
+  name: string
+  createdAt: number
+}
+
 export type EditorSettings = {
   fontSize: number
   lineWrap: boolean

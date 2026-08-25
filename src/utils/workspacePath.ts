@@ -2,7 +2,11 @@ import type { FileType } from '../types/workspace'
 import { isBinaryPath } from './workspaceAsset'
 
 export function normalizeWorkspacePath(input: string) {
-  const parts = input.trim().replaceAll('\\', '/').replace(/^\/+|\/+$/g, '').split('/')
+  const parts = input
+    .trim()
+    .replaceAll('\\', '/')
+    .replace(/^\/+|\/+$/g, '')
+    .split('/')
   if (!parts.length || parts.some((part) => !part || part === '.' || part === '..')) return null
   return parts.join('/')
 }

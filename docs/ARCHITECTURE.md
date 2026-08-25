@@ -10,15 +10,26 @@
 
 ## 模块边界
 
-| 层 | 位置 | 责任 |
-| --- | --- | --- |
-| 应用编排 | `src/App.tsx` | 组合面板、快捷键、响应式布局和懒加载边界 |
-| 组件层 | `src/components/` | 可访问的 UI、编辑器宿主、终端宿主、PWA 提示 |
-| 状态层 | `src/stores/useIdeStore.ts` | 工作区状态、文件动作、保存状态、布局偏好及持久化编排 |
-| 服务层 | `src/services/` | Worker 生命周期、请求编号、Promise 协议与错误转译 |
-| Worker 层 | `src/workers/` | OPFS 串行读写、文件分析、终端命令解释/管道执行，以及工作区模块构建 |
-| 领域层 | `src/types/`、`src/utils/` | 工作区数据模型、路径归一化、文件类型推断 |
-| 文案层 | `src/i18n.ts`、`src/i18n/terminalMessages.ts` | 中英文 UI 和终端消息 |
+| 层         | 位置                                          | 责任                                                                         |
+| ---------- | --------------------------------------------- | ---------------------------------------------------------------------------- |
+| 应用编排   | `src/App.tsx`                                 | 组合面板、快捷键、响应式布局和懒加载边界                                     |
+| 组件层     | `src/components/`                             | 可访问的 UI、编辑器宿主、终端宿主、PWA 提示                                  |
+| 共享组件   | `src/components/MarkdownMessage.tsx` 等       | AI 聊天 Markdown 渲染、思考过程折叠块、会话切换栏与 Agent 提问卡片           |
+| IDE 状态层 | `src/stores/ide/`                             | 按 slice 组合：文档动作、工作区注册表、界面偏好、Git 与保存队列              |
+| AI 状态层  | `src/stores/useAiStore.ts`                    | 提供商配置、按工作区分组的会话与消息、Agent 审批模式、流式生命周期           |
+| 会话级状态 | `src/stores/useGitHubStore.ts` 等小 store     | GitHub 会话连接、Agent 待办计划等仅存内存的共享状态                          |
+| Agent 平台 | `src/services/agent/`                         | 工具模块注册中心：工作区/终端/GitHub/交互工具目录、按名分发与生命周期        |
+| AI 协议层  | `src/services/ai/`                            | 协议模块注册中心：三大协议流式适配、通用 Agent 循环与系统提示词              |
+| 服务层     | `src/services/`（其余）                       | Worker RPC 类型化客户端代理、OPFS 与浏览器 Git 封装                          |
+| Worker 层  | `src/workers/`                                | 统一 RPC 信封（`rpc.ts`）；OPFS 分工作区串行读写、终端命令解释、esbuild 构建 |
+| 领域层     | `src/types/`、`src/utils/`                    | 工作区数据模型、路径归一化、文件类型推断，以及各 Worker 的 `*Rpc` 契约       |
+| 文案层     | `src/i18n.ts`、`src/i18n/terminalMessages.ts` | 中英文 UI 和终端消息                                                         |
+
+### Worker RPC 标准协议
+
+所有主线程 ↔ Worker 通信统一走 `src/workers/rpc.ts` 的信封协议：请求为 `{ id, method, payload }`，响应为 `{ id, ok, result | error }`。每个能力域在 `src/types/*Rpc.ts` 声明一次契约（方法 → 入参/返回），客户端经 `createRpcClient<契约>()` 获得类型化代理，Worker 侧用 `serveRpc(实现)` 注册处理器——两侧由同一契约编译期校验；未知方法与未捕获异常自动收敛为结构化错误。现有契约：`storageRpc`（OPFS）、`terminalRpc`（终端沙盒）、`runtimeRpc`(esbuild 构建)。新增 Worker 能力时按"声明契约 → serveRpc 实现 → createRpcClient 消费"三步接入即可。
+
+AI Provider 协议层（`src/services/ai/`）与 Agent 工具体系（`src/services/agent/`）采用相同的"标准模块 + 注册中心"模式，扩展方式见 [AI 提供商](AI_PROVIDERS.md) 与 [Agent 工具接口](AGENT_TOOLS.md)。
 
 ## 运行时数据流
 
@@ -47,16 +58,25 @@ sequenceDiagram
 
 ### 工作区持久化格式
 
-OPFS 根目录中使用 `web-ide-workspace/` 作为命名空间：
+OPFS 根目录中使用 `web-ide-workspace/` 作为命名空间。每个工作区占用一个子目录（作用域）；`default` 作用域直接映射到基础目录，因此多工作区功能引入前保存的数据会自动成为默认工作区：
 
 ```text
 web-ide-workspace/
-├── manifest.json       # 文件元数据与文件夹列表
-└── files/
-    └── <file-id>.json  # 每个 WorkspaceFile 的完整 JSON
+├── manifest.json       # 默认工作区的文件元数据与文件夹列表
+├── files/
+│   └── <file-id>.json  # 每个 WorkspaceFile 的完整 JSON
+└── ws-<id>/            # 其他工作区各自的作用域目录
+    ├── manifest.json
+    └── files/<file-id>.json
 ```
 
+工作区注册表（名称与激活项）保存在 `localStorage` 的 `orbit-web-ide-workspaces` 中；切换工作区时会冲刷未完成的保存定时器并使旧版本号失效，避免跨作用域的迟到写入。
+
 `manifest.json` 仅保存文件 ID、名称、路径、类型以及文件夹元数据；文件正文存放在 `files/` 下。文本文件使用 UTF-8 字符串；二进制资产使用 Base64、`encoding: "base64"` 与 `mimeType` 元数据保存，避免把任意字节错误解码为文本。Worker 按解码后的字节数计算大小并将所有写入排入单一 Promise 队列，避免并发修改造成 manifest 丢失更新。旧版仅包含文件数组的 manifest 会被兼容读取。
+
+### AI 会话持久化
+
+AI 会话按工作区分组保存在 `localStorage` 的 `orbit-web-ide-ai-sessions`：`{ conversations, activeByWorkspace }`。读取时逐条校验并清洗消息结构，超过 100 个会话按最近更新淘汰；API Key 永不进入该存储。提供商注册表（不含密钥）、代理模式、布局与编辑器偏好分别存放在各自的 `orbit-web-ide-*` 键中。
 
 导入 ZIP 与恢复示例工作区会调用 `replaceWorkspace`：Worker 先写入完整的新文件集合、删除不再存在的旧文件，再一次性写入新的 manifest，并返回每个文件的分析结果。这个操作同样通过队列串行化，避免逐文件导入时留下旧工作区条目。
 
@@ -117,15 +137,18 @@ UI 根据 `navigator.language` 默认选择中文或英文，回退语言为英�
 
 新增能力时优先选择相应的扩展点：
 
-| 需求 | 首选位置 |
-| --- | --- |
-| 新 UI 面板 | `src/components/`，重量较大时建立懒加载边界 |
-| 工作区动作 | `useIdeStore.ts`，同时定义持久化和失败降级语义 |
-| 新终端命令 | `terminal-sandbox.worker.ts` 与 `terminalMessages.ts` |
-| 新语言支持 | `CodeEditor.tsx` 的 `languageLoaders` |
-| 新文件类型 | `workspacePath.ts`、领域类型、图标与编辑器加载器 |
-| 新二进制格式 | `workspaceAsset.ts` 的 MIME/扩展名表，并补充 ZIP、预览和运行时测试 |
-| 新翻译文本 | `src/i18n.ts` 或 `terminalMessages.ts` 的双语资源 |
-| 新 PWA 缓存规则 | `vite.config.ts`，并评估离线、更新与隐私影响 |
+| 需求            | 首选位置                                                                      |
+| --------------- | ----------------------------------------------------------------------------- |
+| 新 UI 面板      | `src/components/`，重量较大时建立懒加载边界                                   |
+| 工作区动作      | `src/stores/ide/` 对应 slice，同时定义持久化和失败降级语义                    |
+| 新终端命令      | `terminal-sandbox.worker.ts` 的 `stage` 与 `terminalMessages.ts`              |
+| 新语言支持      | `CodeEditor.tsx` 的 `languageLoaders`                                         |
+| 新文件类型      | `workspacePath.ts`、领域类型、图标与编辑器加载器                              |
+| 新二进制格式    | `workspaceAsset.ts` 的 MIME/扩展名表，并补充 ZIP、预览和运行时测试            |
+| 新翻译文本      | `src/i18n.ts` 或 `terminalMessages.ts` 的双语资源                             |
+| 新 AI 协议      | `src/services/ai/providers/` 新模块 + 注册（见 [AI 提供商](AI_PROVIDERS.md)） |
+| 新 Agent 工具域 | `src/services/agent/` 新模块 + 注册（见 [Agent 工具接口](AGENT_TOOLS.md)）    |
+| 新 Worker 能力  | 声明 `*Rpc` 契约 → `serveRpc` 实现 → `createRpcClient` 消费                   |
+| 新 PWA 缓存规则 | `vite.config.ts`，并评估离线、更新与隐私影响                                  |
 
 架构或存储格式的破坏性改动必须先在 Issue 中讨论，并附带迁移策略和回归测试。

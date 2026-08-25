@@ -9,7 +9,9 @@ describe('terminal messages', () => {
 
   it('switches to Chinese for Chinese locales and keeps command values intact', () => {
     expect(terminalText('zh-CN', 'noFile', { program: 'cat', path: 'src/App.tsx' })).toContain('没有该文件')
-    expect(terminalText('zh-TW', 'usage', { program: 'mkdir', usage: 'mkdir <directory>' })).toContain('mkdir <directory>')
+    expect(terminalText('zh-TW', 'usage', { program: 'mkdir', usage: 'mkdir <directory>' })).toContain(
+      'mkdir <directory>',
+    )
   })
 
   it('falls back to English for unsupported locales', () => {
