@@ -4,7 +4,11 @@ import { afterEach, vi } from 'vitest'
 
 afterEach(() => {
   cleanup()
-  localStorage.clear()
+  try {
+    localStorage.clear()
+  } catch {
+    /* node-environment projects have no storage */
+  }
 })
 
 class ResizeObserverMock {
@@ -14,3 +18,17 @@ class ResizeObserverMock {
 }
 
 vi.stubGlobal('ResizeObserver', ResizeObserverMock)
+
+// jsdom lacks matchMedia; components only read it (never listen in tests).
+if (!window.matchMedia) {
+  window.matchMedia = ((query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    dispatchEvent: () => false,
+  })) as typeof window.matchMedia
+}

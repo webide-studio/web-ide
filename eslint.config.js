@@ -23,6 +23,11 @@ export default tseslint.config(
       "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
     },
   },
+  // Worker service code runs on Cloudflare's runtime, not in a browser.
+  {
+    files: ["server/**/*.ts"],
+    languageOptions: { globals: { ...globals.node, ...globals.serviceworker } },
+  },
   // Keep last: turns off stylistic rules that conflict with Prettier.
   prettier,
 );

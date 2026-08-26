@@ -2,6 +2,8 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
+import { ArrowCounterClockwise, ClipboardText, Copy, SquaresFour } from "@phosphor-icons/react";
+import { showContextMenu, useLongPress } from "../ui/contextMenu";
 import { TerminalSandboxClient } from "../../services/terminalSandboxClient";
 import type { IdeStatus, StorageMode, WorkspaceFile, WorkspaceFolder } from "../../types/workspace";
 import "@xterm/xterm/css/xterm.css";
@@ -158,6 +160,7 @@ export function XtermTerminal({
 }: XtermTerminalProps) {
   const { t, i18n } = useTranslation();
   const host = useRef<HTMLDivElement>(null);
+  const terminalRef = useRef<Terminal | null>(null);
   const filesRef = useRef(files);
   const foldersRef = useRef(folders);
   const statusRef = useRef(status);
@@ -257,6 +260,7 @@ export function XtermTerminal({
 
     terminal.loadAddon(fit);
     terminal.open(host.current);
+    terminalRef.current = terminal;
     fit.fit();
     terminal.writeln(
       `\x1b[38;5;75m${t("browserSandbox")}\x1b[0m  ·  ${t("opfsWorkspace")}  ·  ${t("typeHelp")} \x1b[38;5;78mhelp\x1b[0m`,
@@ -319,12 +323,50 @@ export function XtermTerminal({
       input.dispose();
       observer.disconnect();
       sandbox.dispose();
+      terminalRef.current = null;
       terminal.dispose();
     };
   }, [i18n.language, onDeleteFiles, onDeleteFolders, onOpenFile, onUpsertFiles, onUpsertFolders, t]);
 
+  const openTerminalMenu = (x: number, y: number) => {
+    const terminal = terminalRef.current;
+    if (!terminal) return;
+    showContextMenu(x, y, [
+      {
+        label: t("context.copy"),
+        icon: Copy,
+        disabled: !terminal.hasSelection(),
+        onSelect: () => {
+          const selection = terminal.getSelection();
+          if (selection) void navigator.clipboard?.writeText(selection);
+        },
+      },
+      {
+        label: t("context.paste"),
+        icon: ClipboardText,
+        disabled: !navigator.clipboard?.readText,
+        onSelect: () => {
+          void navigator.clipboard.readText().then((text) => {
+            if (text) terminal.paste(text);
+          });
+        },
+      },
+      { label: t("context.selectAll"), icon: SquaresFour, onSelect: () => terminal.selectAll() },
+      { kind: "separator" },
+      { label: t("context.clear"), icon: ArrowCounterClockwise, onSelect: () => terminal.clear() },
+    ]);
+  };
+  const terminalLongPress = useLongPress(openTerminalMenu);
+
   return (
-    <div className="xterm-terminal">
+    <div
+      className="xterm-terminal"
+      onContextMenu={(event) => {
+        event.preventDefault();
+        openTerminalMenu(event.clientX, event.clientY);
+      }}
+      {...terminalLongPress}
+    >
       <span className="terminal-mode" title={t("browserSandbox")} />
       <div ref={host} />
     </div>

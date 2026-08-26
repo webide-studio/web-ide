@@ -30,6 +30,7 @@ export default defineConfig({
       workbox: {
         cleanupOutdatedCaches: true,
         clientsClaim: true,
+        importScripts: ['/push-listener.js'],
         navigateFallback: 'index.html',
         globPatterns: ['**/*.{html,js,css,svg,woff2,wasm}'],
         maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,

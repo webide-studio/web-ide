@@ -9,6 +9,7 @@ import {
   indentLess,
   indentMore,
   indentWithTab,
+  selectAll,
   toggleComment,
 } from "@codemirror/commands";
 import {
@@ -24,6 +25,8 @@ import { bracketMatching, foldGutter, syntaxTree, type LanguageSupport } from "@
 import { lintGutter, linter, type Diagnostic } from "@codemirror/lint";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
+import { ClipboardText, Copy, FloppyDisk, Scissors, Sparkle, SquaresFour } from "@phosphor-icons/react";
+import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 
 type EditorPosition = { line: number; column: number; selection: number };
 type CodeEditorProps = {
@@ -353,5 +356,69 @@ export function CodeEditor({
     }
   }, [value]);
 
-  return <div className="h-full min-h-0 min-w-0 overflow-hidden" ref={host} />;
+  const openEditorMenu = (x: number, y: number) => {
+    const currentView = view.current;
+    if (!currentView) return;
+    const items: ContextMenuItem[] = [
+      {
+        label: t("context.cut"),
+        icon: Scissors,
+        onSelect: () => {
+          currentView.contentDOM.focus();
+          document.execCommand("cut");
+        },
+      },
+      {
+        label: t("context.copy"),
+        icon: Copy,
+        onSelect: () => document.execCommand("copy"),
+      },
+      {
+        label: t("context.paste"),
+        icon: ClipboardText,
+        disabled: !navigator.clipboard,
+        onSelect: () => {
+          void navigator.clipboard.readText().then((text) => {
+            if (!text) return;
+            currentView.dispatch(currentView.state.replaceSelection(text));
+            currentView.focus();
+          });
+        },
+      },
+      {
+        label: t("context.selectAll"),
+        icon: SquaresFour,
+        onSelect: () => {
+          selectAll(currentView);
+          currentView.focus();
+        },
+      },
+      { kind: "separator" },
+      {
+        label: t("editor.format"),
+        icon: Sparkle,
+        shortcut: "Shift Alt F",
+        disabled: isLargeFile,
+        onSelect: () => formatHandler.current(),
+      },
+      {
+        label: t("editor.saveShortcut"),
+        icon: FloppyDisk,
+        shortcut: "Ctrl S",
+        onSelect: () => saveHandler.current(),
+      },
+    ];
+    showContextMenu(x, y, items);
+  };
+
+  return (
+    <div
+      className="h-full min-h-0 min-w-0 overflow-hidden"
+      ref={host}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        openEditorMenu(event.clientX, event.clientY);
+      }}
+    />
+  );
 }

@@ -37,6 +37,7 @@ document.head.append(orbitInspectStyle);
 addEventListener('message', (event) => { if (event.source === parent && event.data?.source === 'orbit-preview-control' && event.data.type === 'inspect') { orbitInspecting = Boolean(event.data.enabled); if (!orbitInspecting && orbitInspected) { orbitInspected.removeAttribute('data-orbit-inspected'); orbitInspected = null; } } });
 document.addEventListener('pointerover', (event) => { if (!orbitInspecting || !(event.target instanceof Element)) return; if (orbitInspected) orbitInspected.removeAttribute('data-orbit-inspected'); orbitInspected = event.target; orbitInspected.setAttribute('data-orbit-inspected', ''); }, true);
 document.addEventListener('click', (event) => { if (!orbitInspecting || !(event.target instanceof Element)) return; event.preventDefault(); event.stopImmediatePropagation(); const target = event.target; const box = target.getBoundingClientRect(); orbitPreviewSend('inspect', { selector: orbitSelector(target), tag: target.tagName.toLowerCase(), id: target.id, classes: [...target.classList].join(' '), text: (target.textContent || '').trim().slice(0, 140), width: Math.round(box.width), height: Math.round(box.height) }); }, true);
+document.addEventListener('contextmenu', (event) => { if (!event.defaultPrevented) event.preventDefault(); });
 </script>`
 }
 

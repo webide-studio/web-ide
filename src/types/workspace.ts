@@ -32,6 +32,11 @@ export type WorkspaceMeta = {
 export type EditorSettings = {
   fontSize: number
   lineWrap: boolean
+  tabSize: number
+  insertSpaces: boolean
+  formatOnSave: boolean
+  vimMode: boolean
+  minimap: boolean
 }
 
 export type IdeStatus = 'ready' | 'unsaved' | 'saving' | 'saved' | 'preview'

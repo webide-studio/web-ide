@@ -11,10 +11,12 @@ import {
   GitBranch,
   Images,
   PencilSimple,
+  Trash,
   UploadSimple,
   X,
 } from "@phosphor-icons/react";
 import { FileIcon } from "./FileIcon";
+import { showContextMenu, useLongPress } from "../ui/contextMenu";
 import type { IdeStatus, WorkspaceFile, WorkspaceFolder, WorkspaceSnapshot } from "../../types/workspace";
 import { parentPath } from "../../utils/workspacePath";
 import type { AssetDraft } from "../../stores/ide";
@@ -55,6 +57,7 @@ function FileRow({
   onSelect,
   onRename,
   onDelete,
+  openMenu,
   renameLabel,
   deleteLabel,
 }: {
@@ -65,12 +68,20 @@ function FileRow({
   onSelect: (id: string) => void;
   onRename: () => void;
   onDelete: () => void;
+  openMenu: (x: number, y: number) => void;
   renameLabel: string;
   deleteLabel: string;
 }) {
   const selected = activeId === file.id;
+  const menuLongPress = useLongPress(openMenu);
   return (
     <div
+      data-tree-row
+      onContextMenu={(event) => {
+        event.preventDefault();
+        openMenu(event.clientX, event.clientY);
+      }}
+      {...menuLongPress}
       className={`group relative flex h-[30px] items-center transition-colors duration-150 ${selected ? "bg-accent/[0.07] before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-r-full before:bg-accent" : "hover:bg-raised/70"}`}
     >
       <button
@@ -107,6 +118,7 @@ function FolderRow({
   depth,
   onRename,
   onDelete,
+  openMenu,
   renameLabel,
   deleteLabel,
 }: {
@@ -114,11 +126,19 @@ function FolderRow({
   depth: number;
   onRename: () => void;
   onDelete: () => void;
+  openMenu: (x: number, y: number) => void;
   renameLabel: string;
   deleteLabel: string;
 }) {
+  const menuLongPress = useLongPress(openMenu);
   return (
     <div
+      data-tree-row
+      onContextMenu={(event) => {
+        event.preventDefault();
+        openMenu(event.clientX, event.clientY);
+      }}
+      {...menuLongPress}
       className="group flex h-[30px] items-center text-xs text-dim transition-colors hover:bg-raised/70"
       style={{ paddingLeft: `${13 + depth * 17}px` }}
     >
@@ -300,6 +320,23 @@ export function Explorer({
   const [feedback, setFeedback] = useState<string | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
   const assetInput = useRef<HTMLInputElement>(null);
+  const treeLongPress = useLongPress((x, y, event) => {
+    if (event.target instanceof Element && event.target.closest("[data-tree-row]")) return;
+    showContextMenu(x, y, [
+      { label: t("newFile"), icon: FilePlus, onSelect: () => setDialog({ kind: "createFile" }) },
+      { label: t("fileManager.createFolder"), icon: FolderPlus, onSelect: () => setDialog({ kind: "createFolder" }) },
+    ]);
+  });
+  const openFileMenu = (file: WorkspaceFile, x: number, y: number) =>
+    showContextMenu(x, y, [
+      { label: t("fileManager.renameTitle"), icon: PencilSimple, onSelect: () => setDialog({ kind: "renameFile", file }) },
+      { label: t("delete"), icon: Trash, danger: true, onSelect: () => setDialog({ kind: "deleteFile", file }) },
+    ]);
+  const openFolderMenu = (folder: WorkspaceFolder, x: number, y: number) =>
+    showContextMenu(x, y, [
+      { label: t("fileManager.renameTitle"), icon: PencilSimple, onSelect: () => setDialog({ kind: "renameFolder", folder }) },
+      { label: t("delete"), icon: Trash, danger: true, onSelect: () => setDialog({ kind: "deleteFolder", folder }) },
+    ]);
   const tree = useMemo(() => {
     const explicit = new Map(folders.map((folder) => [folder.path, folder]));
     const paths = new Set(folders.map((folder) => folder.path));
@@ -327,6 +364,7 @@ export function Explorer({
             depth={depth}
             onRename={() => folder && setDialog({ kind: "renameFolder", folder })}
             onDelete={() => folder && setDialog({ kind: "deleteFolder", folder })}
+            openMenu={(x, y) => folder && openFolderMenu(folder, x, y)}
             renameLabel={t("fileManager.renameTitle")}
             deleteLabel={t("delete")}
           />,
@@ -343,6 +381,7 @@ export function Explorer({
           onSelect={onSelect}
           onRename={() => setDialog({ kind: "renameFile", file })}
           onDelete={() => setDialog({ kind: "deleteFile", file })}
+          openMenu={(x, y) => openFileMenu(file, x, y)}
           renameLabel={t("fileManager.renameTitle")}
           deleteLabel={t("delete")}
         />
@@ -537,7 +576,20 @@ export function Explorer({
             {transferState ? t(`fileManager.workspace.${transferState}`) : feedback}
           </p>
         )}
-        <div className="min-h-0 flex-1 overflow-y-auto py-1">{renderLevel("", 0)}</div>
+        <div
+          className="min-h-0 flex-1 overflow-y-auto py-1"
+          onContextMenu={(event) => {
+            if (event.target instanceof Element && event.target.closest("[data-tree-row]")) return;
+            event.preventDefault();
+            showContextMenu(event.clientX, event.clientY, [
+              { label: t("newFile"), icon: FilePlus, onSelect: () => setDialog({ kind: "createFile" }) },
+              { label: t("fileManager.createFolder"), icon: FolderPlus, onSelect: () => setDialog({ kind: "createFolder" }) },
+            ]);
+          }}
+          {...treeLongPress}
+        >
+          {renderLevel("", 0)}
+        </div>
         <div className="flex shrink-0 items-center gap-1.5 border-t border-line px-3 py-2 font-mono text-[10px] uppercase tracking-[0.12em] text-faint">
           <CaretDown size={10} aria-hidden="true" />
           {t("outline")}

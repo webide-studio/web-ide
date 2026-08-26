@@ -1,11 +1,20 @@
 import { lazy, Suspense, useEffect, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { ClipboardText, Command as CommandIcon, Copy, GearSix, Scissors, SquaresFour } from "@phosphor-icons/react";
 import { ActivityRail, Topbar } from "./components/ide/IdeChrome";
 import { Explorer } from "./components/ide/Explorer";
 import { WorkspacePane } from "./components/ide/WorkspacePane";
+import { ContextMenuHost } from "./components/ui/ContextMenuHost";
+import { showContextMenu } from "./components/ui/contextMenu";
 import { PwaUpdatePrompt } from "./components/pwa/PwaUpdatePrompt";
 import { PwaInstallPrompt } from "./components/pwa/PwaInstallPrompt";
+import { PwaDownloadGate } from "./components/pwa/PwaDownloadGate";
+import { shouldShowGate } from "./utils/precacheGate";
 import { useIdeStore } from "./stores/ide";
+import { useSettingsStore } from "./stores/useSettingsStore";
+import type { SettingsSection } from "./types/settings";
+import { assetFromBrowserFile } from "./utils/workspaceAsset";
+import { importWorkspaceArchive } from "./utils/workspaceArchive";
 import { loadAppMode, saveAppMode, type AppMode } from "./utils/appMode";
 
 const PreviewPanel = lazy(() =>
@@ -17,6 +26,9 @@ const CommandPalette = lazy(() =>
 const GitPanel = lazy(() => import("./components/ide/GitPanel").then((module) => ({ default: module.GitPanel })));
 const AiPanel = lazy(() => import("./components/ide/AiPanel").then((module) => ({ default: module.AiPanel })));
 const SoloMode = lazy(() => import("./components/solo/SoloMode").then((module) => ({ default: module.SoloMode })));
+const SettingsDialog = lazy(() =>
+  import("./components/settings/SettingsDialog").then((module) => ({ default: module.SettingsDialog })),
+);
 
 const panelFallback = "grid place-items-center bg-panel font-mono text-[11px] text-faint";
 
@@ -24,7 +36,10 @@ export default function App() {
   const { t } = useTranslation();
   const [cursor, setCursor] = useState({ line: 1, column: 1, selection: 0 });
   const [isAiOpen, setAiOpen] = useState(false);
+  const [isSettingsOpen, setSettingsOpen] = useState(false);
   const [appMode, setAppMode] = useState<AppMode>(loadAppMode);
+  const [isFileDragging, setFileDragging] = useState(false);
+  const [assetsReady, setAssetsReady] = useState(!shouldShowGate());
   const {
     files,
     folders,
@@ -81,9 +96,15 @@ export default function App() {
     void hydrateWorkspace();
   }, [hydrateWorkspace]);
 
+  const openSettings = (section?: SettingsSection) => {
+    if (section) useSettingsStore.getState().setSection(section);
+    setSettingsOpen(true);
+  };
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || (!event.metaKey && !event.ctrlKey)) return;
+      if (isSettingsOpen) return;
       if (event.key.toLowerCase() === "p" || event.key.toLowerCase() === "k") {
         event.preventDefault();
         openPalette();
@@ -92,10 +113,111 @@ export default function App() {
         event.preventDefault();
         void saveActiveFile();
       }
+      if (event.key === ",") {
+        event.preventDefault();
+        setSettingsOpen(true);
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [openPalette, saveActiveFile]);
+  }, [isSettingsOpen, openPalette, saveActiveFile]);
+
+  // Closing a tab with pending edits would silently drop them.
+  useEffect(() => {
+    if (status !== "unsaved" && status !== "saving") return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [status]);
+
+  // Dropping files anywhere feeds the workspace: zips replace it wholesale,
+  // anything else lands as assets. The overlay keeps the browser from
+  // navigating away mid-drag.
+  useEffect(() => {
+    const hasFiles = (event: DragEvent) => [...(event.dataTransfer?.types ?? [])].includes("Files");
+    const onDragOver = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      setFileDragging(true);
+    };
+    const onDragLeave = (event: DragEvent) => {
+      if (event.relatedTarget !== null) return;
+      setFileDragging(false);
+    };
+    const onDrop = async (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      setFileDragging(false);
+      const dropped = [...(event.dataTransfer?.files ?? [])];
+      const archive = dropped.find((file) => file.name.endsWith(".zip"));
+      try {
+        if (archive) await replaceWorkspace(await importWorkspaceArchive(archive));
+        else await addAssets(await Promise.all(dropped.map(assetFromBrowserFile)));
+      } catch {
+        /* invalid archives and unreadable files are ignored */
+      }
+    };
+    const onDropEvent = (event: DragEvent) => {
+      void onDrop(event);
+    };
+    window.addEventListener("dragenter", onDragOver);
+    window.addEventListener("dragover", onDragOver);
+    window.addEventListener("dragleave", onDragLeave);
+    window.addEventListener("drop", onDropEvent);
+    return () => {
+      window.removeEventListener("dragenter", onDragOver);
+      window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("dragleave", onDragLeave);
+      window.removeEventListener("drop", onDropEvent);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Fallback context menu for surfaces without one of their own: editable
+  // fields get clipboard actions, bare chrome gets app-level entries. Every
+  // other surface stops propagation before this runs. The browser default
+  // menu never appears inside the app.
+  useEffect(() => {
+    const onContextMenu = (event: MouseEvent) => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      const target = event.target as HTMLElement;
+      const editable = target.closest<HTMLInputElement | HTMLTextAreaElement>(
+        'input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea',
+      );
+      if (editable && !editable.disabled && !editable.readOnly) {
+        const hasSelection = editable.selectionStart !== editable.selectionEnd;
+        showContextMenu(event.clientX, event.clientY, [
+          { label: t("context.cut"), icon: Scissors, shortcut: "Ctrl+X", disabled: !hasSelection, onSelect: () => document.execCommand("cut") },
+          { label: t("context.copy"), icon: Copy, shortcut: "Ctrl+C", disabled: !hasSelection, onSelect: () => document.execCommand("copy") },
+          {
+            label: t("context.paste"),
+            icon: ClipboardText,
+            shortcut: "Ctrl+V",
+            onSelect: () => {
+              navigator.clipboard
+                .readText()
+                .then((text) => text && document.execCommand("insertText", false, text))
+                .catch(() => {});
+            },
+          },
+          { kind: "separator" },
+          { label: t("context.selectAll"), icon: SquaresFour, onSelect: () => editable.select() },
+        ]);
+        return;
+      }
+      showContextMenu(event.clientX, event.clientY, [
+        ...(appMode === "ide"
+          ? [{ label: t("context.commandPalette"), icon: CommandIcon, shortcut: "Ctrl+K", onSelect: openPalette }]
+          : []),
+        { label: t("context.settings"), icon: GearSix, shortcut: "Ctrl+,", onSelect: () => openSettings() },
+      ]);
+    };
+    window.addEventListener("contextmenu", onContextMenu);
+    return () => window.removeEventListener("contextmenu", onContextMenu);
+  }, [appMode, openPalette, t]);
 
   const switchMode = (mode: AppMode) => {
     setAppMode(mode);
@@ -103,11 +225,14 @@ export default function App() {
     if (mode === "solo") setAiOpen(false);
   };
 
+  // First visit gates the whole app behind the precache download screen.
+  if (!assetsReady) return <PwaDownloadGate onComplete={() => setAssetsReady(true)} />;
+
   if (appMode === "solo")
     return (
       <>
         <Suspense fallback={<div className={`min-h-dvh ${panelFallback}`}>{t("solo.loading")}</div>}>
-          <SoloMode onSwitchToIde={() => switchMode("ide")} onOpenSettings={() => setAiOpen(true)} />
+          <SoloMode onSwitchToIde={() => switchMode("ide")} onOpenSettings={() => openSettings("ai")} />
         </Suspense>
         {isAiOpen && (
           <Suspense
@@ -122,6 +247,12 @@ export default function App() {
             <AiPanel onClose={() => setAiOpen(false)} />
           </Suspense>
         )}
+        {isSettingsOpen && (
+          <Suspense fallback={null}>
+            <SettingsDialog onClose={() => setSettingsOpen(false)} />
+          </Suspense>
+        )}
+        <ContextMenuHost />
         <PwaUpdatePrompt />
         <PwaInstallPrompt />
       </>
@@ -163,6 +294,7 @@ export default function App() {
       <Topbar
         onOpenExplorer={openExplorer}
         onOpenPalette={openPalette}
+        onOpenSettings={openSettings}
         onRun={runProject}
         onSwitchToSolo={() => switchMode("solo")}
       />
@@ -171,6 +303,7 @@ export default function App() {
         onOpenExplorer={openExplorer}
         onOpenGit={openGit}
         onOpenAi={() => setAiOpen(true)}
+        onOpenSettings={openSettings}
       />
       <Explorer
         files={files}
@@ -312,6 +445,19 @@ export default function App() {
           />
         </Suspense>
       )}
+      {isFileDragging && (
+        <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-[color:var(--ui-canvas-deep)]/70 backdrop-blur-[2px]">
+          <p className="rounded-lg border-2 border-dashed border-accent bg-panel/80 px-8 py-6 font-mono text-xs text-accent-bright">
+            {t("dropImport")}
+          </p>
+        </div>
+      )}
+      {isSettingsOpen && (
+        <Suspense fallback={null}>
+          <SettingsDialog onClose={() => setSettingsOpen(false)} />
+        </Suspense>
+      )}
+      <ContextMenuHost />
       <PwaUpdatePrompt />
       <PwaInstallPrompt />
     </div>

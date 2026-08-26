@@ -45,7 +45,8 @@ export function GitPanel() {
     try {
       await action();
     } catch (reason) {
-      setError(t(`git.errors.${reason instanceof Error ? reason.message : "unknown"}`));
+      const detail = reason instanceof Error ? reason.message : "unknown";
+      setError(t(`git.errors.${detail}`, { defaultValue: detail }));
     } finally {
       setBusy(false);
     }
