@@ -1,8 +1,9 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "orbit-github-bff",
+  "name": "web-ide-github-bff",
   "main": "src/index.ts",
   "compatibility_date": "2026-08-24",
-  "kv_namespaces": [{ "binding": "SESSIONS", "id": "replace-with-your-kv-namespace-id" }],
-  "vars": { "APP_ORIGIN": "https://webide.site", "GITHUB_CLIENT_ID": "replace-with-github-app-client-id" },
+  "routes": [{ "pattern": "bff.webide.site", "custom_domain": true }],
+  "kv_namespaces": [{ "binding": "SESSIONS", "id": "c3fc8d181f09497db4fbf7390eba0b0c" }],
+  "vars": { "APP_ORIGIN": "https://app.webide.site", "GITHUB_CLIENT_ID": "Ov23liKbZuQ5mSduJQkT" },
 }

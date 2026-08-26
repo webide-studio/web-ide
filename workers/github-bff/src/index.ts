@@ -10,7 +10,7 @@ type UserSession = { token: string; expiresAt: number }
 
 const encoder = new TextEncoder()
 const githubApi = 'https://api.github.com'
-const sessionCookie = 'orbit_github_session'
+const sessionCookie = 'web_ide_github_session'
 const allowedApi =
   /^\/(user|user\/repos|repos\/[\w.-]+\/[\w.-]+\/(actions|check-runs|commits|deployments|issues|pulls|releases|statuses|contents|git)(\/|$))/
 
@@ -46,9 +46,10 @@ function cookie(request: Request, key: string) {
     .find((part) => part.startsWith(`${key}=`))
     ?.slice(key.length + 1)
 }
-function cors(request: Request, env: Env) {
+// Credentialed CORS only ever allows the configured app origin.
+function cors(env: Env) {
   return {
-    'access-control-allow-origin': request.headers.get('origin') === env.APP_ORIGIN ? env.APP_ORIGIN : env.APP_ORIGIN,
+    'access-control-allow-origin': env.APP_ORIGIN,
     'access-control-allow-credentials': 'true',
     'access-control-allow-headers': 'content-type',
     'access-control-allow-methods': 'GET,POST,PATCH,PUT,DELETE,OPTIONS',
@@ -71,7 +72,7 @@ async function verifyWebhook(request: Request, secret: string) {
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url)
-    if (request.method === 'OPTIONS') return new Response(null, { headers: cors(request, env) })
+    if (request.method === 'OPTIONS') return new Response(null, { headers: cors(env) })
     if (url.pathname === '/health') return json({ ok: true })
     if (url.pathname === '/auth/github/start') {
       const state = random()
@@ -123,8 +124,13 @@ export default {
         `${sessionCookie}=${id}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${token.expires_in ?? 28800}`,
       )
     }
+    if (url.pathname === '/auth/logout') {
+      const id = cookie(request, sessionCookie)
+      if (id) await env.SESSIONS.delete(`user:${id}`)
+      return redirect(env.APP_ORIGIN, `${sessionCookie}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`)
+    }
     if (url.pathname === '/webhooks/github')
-      return verifyWebhook(request, env.GITHUB_WEBHOOK_SECRET)
+      return (await verifyWebhook(request, env.GITHUB_WEBHOOK_SECRET))
         ? json({ accepted: true }, 202)
         : json({ error: 'invalid_signature' }, 401)
     if (url.pathname.startsWith('/api/github/')) {
@@ -149,7 +155,7 @@ export default {
       return new Response(response.body, {
         status: response.status,
         headers: {
-          ...cors(request, env),
+          ...cors(env),
           'content-type': response.headers.get('content-type') ?? 'application/json',
           'cache-control': 'no-store',
         },

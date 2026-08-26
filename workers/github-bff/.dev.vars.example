@@ -1,0 +1,6 @@
+# Copy to .dev.vars for `wrangler dev` (never commit .dev.vars).
+# Local development only; production values go through `wrangler secret put`.
+APP_ORIGIN=http://localhost:5173
+GITHUB_CLIENT_ID=replace-with-oauth-app-client-id
+GITHUB_CLIENT_SECRET=replace-with-oauth-app-client-secret
+GITHUB_WEBHOOK_SECRET=replace-with-random-webhook-secret
