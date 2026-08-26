@@ -7,10 +7,24 @@ export function trimBffBase(bffBaseUrl: string) {
   return bffBaseUrl.trim().replace(/\/+$/, '')
 }
 
+/** Deployment-only override for an OAuth BFF hosted on another origin. */
+export function configuredBffBaseUrl() {
+  return import.meta.env.VITE_GITHUB_BFF_URL?.trim() ?? ''
+}
+
 export type GitHubAuthPath = 'auth/github/start' | 'auth/logout'
 
 export function githubAuthUrl(bffBaseUrl: string, path: GitHubAuthPath) {
   return `${trimBffBase(bffBaseUrl)}/${path}`
+}
+
+/**
+ * OAuth normally lives behind the same origin as the app.  Deployments with a
+ * separate BFF can still provide its base URL at build time or from an earlier
+ * session, but the person signing in never has to discover or type it.
+ */
+export function githubAuthStartUrl(bffBaseUrl: string, appOrigin: string) {
+  return githubAuthUrl(bffBaseUrl.trim() || appOrigin, 'auth/github/start')
 }
 
 /** BFF 反代根：拼接 /repos/... 等白名单路径。 */

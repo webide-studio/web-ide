@@ -55,7 +55,7 @@ export const agentGithubTools: AgentToolDefinition[] = [
 const githubFailureReasons: Record<string, [AgentToolError['code'], string]> = {
   tokenRequired: [
     'precondition_failed',
-    'No GitHub token is connected. The user must fill in the repository and fine-grained token in the GitHub Actions panel first.',
+    'GitHub is not connected. The user must authorize GitHub from the GitHub Actions panel first.',
   ],
   invalidRepository: ['invalid_input', "The repository must look like 'owner/name'."],
   repositoryNotFound: ['not_found', 'The repository was not found or is inaccessible.'],

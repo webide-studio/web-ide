@@ -12,7 +12,7 @@ Web IDE 的本地工作区和浏览器端 Git 始终可以离线使用。GitHub 
   - 原生日志流：点击 job 的日志按钮即可在面板内流式加载该 job 的日志（`/actions/jobs/{id}/logs`）——边下载边渲染、自动清理 ANSI 控制序列、跟随滚动吸底、超过约 20 万字符仅保留末尾并提示；失败的 job 会自动定位并高亮第一条 `##[error]` 行。
   - 运行进行中时每 30 秒自动刷新；支持手动刷新与空态提示。
   - 错误分类细化：令牌缺失、仓库无效、授权失败、仓库不存在、速率限制和网络失败均有对应文案。
-  - 客户端支持 `baseUrl` 选项，可将请求路由到 BFF 反代（会话 Cookie 认证），为后续 OAuth 接入预留通道。
+- 客户端通过 OAuth BFF 的会话 Cookie 访问 GitHub；用户点击“连接 GitHub”后直接跳转授权。默认使用同源 BFF，独立 BFF 部署可通过构建期 `VITE_GITHUB_BFF_URL` 配置，不暴露给终端用户。
 - AI Agent 的 GitHub Actions 工具（`github_actions_runs` / `github_actions_jobs` / `github_actions_job_log`）：模型可在对话中自主检查运行状态、定位失败的 job 与 step、读取日志末尾摘录并据此诊断代码问题。凭据与面板共用同一会话级连接（`useGitHubStore`）；三个工具均为只读，错误以结构化码返回（详见 [Agent 工具接口](AGENT_TOOLS.md)）。
 
 ## 目标闭环

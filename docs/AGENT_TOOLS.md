@@ -37,7 +37,7 @@ src/services/agent/
 
 约定与边界：
 
-- 凭据来自用户在 GitHub Actions 面板中连接的仓库与细粒度令牌（会话级内存，见 `useGitHubStore`），Agent 无法读取或修改令牌本身；未连接时返回结构化的 `precondition_failed`，提示先完成连接。
+- 凭据来自用户在 GitHub Actions 面板完成 OAuth 授权后的会话 Cookie（见 `useGitHubStore`）；Agent 无法读取或修改凭据本身。未连接时返回结构化的 `precondition_failed`，提示先完成授权。
 - 所有工具均为只读（非 `destructive`），普通模式下自动执行；安全模式仍需审批。
 - 远端错误映射为结构化错误码：`unauthorized`（令牌被拒）、`rate_limited`（速率限制）、`not_found`（仓库或日志不存在/过期）、`remote_error`（网络或 API 失败）、`invalid_input`（参数不合法）。
 - 可通过可选 `repository` 参数临时查询其它仓库（如 `owner/name` 或完整 URL），权限仍受所连令牌约束。

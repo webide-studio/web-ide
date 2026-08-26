@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fetchBffGitHubUser, githubAuthUrl, githubProxyBase } from './githubAuthClient'
+import { fetchBffGitHubUser, githubAuthStartUrl, githubAuthUrl, githubProxyBase } from './githubAuthClient'
 
 describe('githubAuthClient', () => {
   afterEach(() => {
@@ -12,6 +12,13 @@ describe('githubAuthClient', () => {
     )
     expect(githubAuthUrl('  https://bff.example.com  ', 'auth/logout')).toBe('https://bff.example.com/auth/logout')
     expect(githubProxyBase('https://bff.example.com/')).toBe('https://bff.example.com/api/github')
+  })
+
+  it('uses the app origin for sign-in when no separate BFF is configured', () => {
+    expect(githubAuthStartUrl('', 'https://web-ide.example.com')).toBe('https://web-ide.example.com/auth/github/start')
+    expect(githubAuthStartUrl('https://bff.example.com/', 'https://web-ide.example.com')).toBe(
+      'https://bff.example.com/auth/github/start',
+    )
   })
 
   it('probes the session with credentials and returns the login name', async () => {

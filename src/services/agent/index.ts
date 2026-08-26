@@ -52,10 +52,10 @@ function sessionTodoBackend(): TodoBackend {
 }
 
 function connectedGitHub(): GitHubConnection {
-  const { repository, token, bffBaseUrl, bffLogin } = useGitHubStore.getState()
-  // BFF 登录态优先走会话 Cookie；否则回退到面板里的细粒度 token。
-  if (bffLogin !== null && bffBaseUrl.trim()) return { repository, token, baseUrl: githubProxyBase(bffBaseUrl) }
-  return { repository, token }
+  const { repository, bffBaseUrl, bffLogin } = useGitHubStore.getState()
+  // GitHub access is always delegated to the OAuth BFF session cookie.
+  if (bffLogin !== null) return { repository, token: '', baseUrl: githubProxyBase(bffBaseUrl) }
+  return { repository, token: '' }
 }
 
 /** 按标准模块清单装配 IDE Agent 的完整工具运行时。 */

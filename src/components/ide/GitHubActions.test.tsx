@@ -26,9 +26,8 @@ function renderPanel() {
   );
 }
 
-async function fillCredentials(user: ReturnType<typeof userEvent.setup>) {
+async function chooseRepository(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText("owner/repository"), "a/b");
-  await user.type(screen.getByLabelText("Fine-grained token"), "token");
   await user.click(screen.getByRole("button", { name: "Load workflow runs" }));
 }
 
@@ -64,7 +63,7 @@ describe("GitHub Actions panel", () => {
   beforeEach(async () => {
     await i18n.changeLanguage("en");
     vi.clearAllMocks();
-    useGitHubStore.setState({ repository: "", token: "" });
+    useGitHubStore.setState({ repository: "", bffBaseUrl: "", bffLogin: "octo", bffChecking: false });
     listRuns.mockResolvedValue([run]);
     listJobs.mockResolvedValue([job]);
     streamLog.mockResolvedValue("");
@@ -73,19 +72,19 @@ describe("GitHub Actions panel", () => {
   it("loads runs and expands a run to reveal its jobs", async () => {
     const user = userEvent.setup();
     renderPanel();
-    await fillCredentials(user);
+    await chooseRepository(user);
     await screen.findByRole("link", { name: /Quality/ });
-    expect(listRuns).toHaveBeenCalledWith("a/b", "token", { perPage: 12 });
+    expect(listRuns).toHaveBeenCalledWith("a/b", "", { perPage: 12, baseUrl: "/api/github" });
     await user.click(screen.getByRole("button", { name: /View jobs: Quality/ }));
     expect(await screen.findByText("build")).toBeInTheDocument();
-    expect(listJobs).toHaveBeenCalledWith("a/b", 7, "token", {});
+    expect(listJobs).toHaveBeenCalledWith("a/b", 7, "", { baseUrl: "/api/github" });
     expect(screen.getByText("2/2 steps")).toBeInTheDocument();
   });
 
   it("collapses an expanded run without refetching jobs", async () => {
     const user = userEvent.setup();
     renderPanel();
-    await fillCredentials(user);
+    await chooseRepository(user);
     const toggle = await screen.findByRole("button", { name: /View jobs: Quality/ });
     await user.click(toggle);
     await screen.findByText("build");
@@ -100,7 +99,7 @@ describe("GitHub Actions panel", () => {
     listRuns.mockRejectedValue(new Error("authorizationFailed"));
     const user = userEvent.setup();
     renderPanel();
-    await fillCredentials(user);
+    await chooseRepository(user);
     expect(await screen.findByRole("alert")).toHaveTextContent("GitHub denied access to this repository.");
   });
 
@@ -108,7 +107,7 @@ describe("GitHub Actions panel", () => {
     listRuns.mockResolvedValue([]);
     const user = userEvent.setup();
     renderPanel();
-    await fillCredentials(user);
+    await chooseRepository(user);
     expect(await screen.findByText("No workflow runs found.")).toBeInTheDocument();
   });
 
@@ -125,7 +124,7 @@ describe("GitHub Actions panel", () => {
     ]);
     const user = userEvent.setup();
     renderPanel();
-    await fillCredentials(user);
+    await chooseRepository(user);
     await user.click(await screen.findByRole("button", { name: /View jobs: Quality/ }));
     expect(await screen.findByText("Failed at Lint")).toBeInTheDocument();
   });
@@ -140,10 +139,11 @@ describe("GitHub Actions panel", () => {
     });
     const user = userEvent.setup();
     renderPanel();
-    await fillCredentials(user);
+    await chooseRepository(user);
     await user.click(await screen.findByRole("button", { name: /View jobs: Quality/ }));
     await user.click(await screen.findByRole("button", { name: /View log: build/ }));
-    expect(streamLog).toHaveBeenCalledWith("a/b", 99, "token", expect.any(Function), {
+    expect(streamLog).toHaveBeenCalledWith("a/b", 99, "", expect.any(Function), {
+      baseUrl: "/api/github",
       signal: expect.any(AbortSignal),
     });
     expect(await screen.findByText(/##\[error\]Process completed with exit code 1\./)).toBeInTheDocument();
@@ -157,7 +157,7 @@ describe("GitHub Actions panel", () => {
     });
     const user = userEvent.setup();
     renderPanel();
-    await fillCredentials(user);
+    await chooseRepository(user);
     await user.click(await screen.findByRole("button", { name: /View jobs: Quality/ }));
     const toggle = await screen.findByRole("button", { name: /View log: build/ });
     await user.click(toggle);
@@ -170,20 +170,27 @@ describe("GitHub Actions panel", () => {
     streamLog.mockRejectedValue(new Error("logNotFound"));
     const user = userEvent.setup();
     renderPanel();
-    await fillCredentials(user);
+    await chooseRepository(user);
     await user.click(await screen.findByRole("button", { name: /View jobs: Quality/ }));
     await user.click(await screen.findByRole("button", { name: /View log: build/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Log is unavailable or has expired.");
   });
 
-  it("shares the session credentials through the GitHub store for agent tools", async () => {
+  it("shares the OAuth session connection through the GitHub store for agent tools", async () => {
     const user = userEvent.setup();
     renderPanel();
-    await fillCredentials(user);
+    await chooseRepository(user);
     await waitFor(() => {
-      const { repository, token } = useGitHubStore.getState();
+      const { repository, bffLogin } = useGitHubStore.getState();
       expect(repository).toBe("a/b");
-      expect(token).toBe("token");
+      expect(bffLogin).toBe("octo");
     });
+  });
+
+  it("offers OAuth sign-in without exposing a BFF address field", () => {
+    useGitHubStore.setState({ repository: "", bffBaseUrl: "", bffLogin: null, bffChecking: false });
+    renderPanel();
+    expect(screen.getByRole("button", { name: "Sign in with GitHub" })).toBeInTheDocument();
+    expect(screen.queryByLabelText(/BFF base URL/i)).not.toBeInTheDocument();
   });
 });

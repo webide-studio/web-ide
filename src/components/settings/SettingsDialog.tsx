@@ -17,7 +17,6 @@ import {
 import { BrandMark } from "../BrandMark";
 import { SelectMenu } from "../ide/SelectMenu";
 import { useAiStore } from "../../stores/useAiStore";
-import { useGitHubStore } from "../../stores/useGitHubStore";
 import { useIdeStore } from "../../stores/ide";
 import { localStorageUsage, useSettingsStore } from "../../stores/useSettingsStore";
 import type { SettingsLanguage, SettingsSection, StartupMode } from "../../types/settings";
@@ -72,10 +71,6 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const patchEditorSettings = useIdeStore((state) => state.patchEditorSettings);
   const storageMode = useIdeStore((state) => state.storageMode);
   const { agentMode, setAgentMode, clearAllKeys, clearAllConversations } = useAiStore();
-  const repository = useGitHubStore((state) => state.repository);
-  const token = useGitHubStore((state) => state.token);
-  const setRepository = useGitHubStore((state) => state.setRepository);
-  const setToken = useGitHubStore((state) => state.setToken);
   const [includeKeys, setIncludeKeys] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [pushState, setPushState] = useState<PushState | null>(null);
@@ -115,7 +110,9 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
     setPushBusy(true);
     setPushError(null);
     try {
-      setPushState(enable ? await enablePushNotifications(preferences.pushWorkerUrl) : await disablePushNotifications());
+      setPushState(
+        enable ? await enablePushNotifications(preferences.pushWorkerUrl) : await disablePushNotifications(),
+      );
     } catch (error) {
       const code = error instanceof Error && error.message ? error.message : "network";
       setPushError(t(`settings.notifications.errors.${code}`));
@@ -373,27 +370,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                     onChange={(event) => patch({ gitAuthorEmail: event.target.value })}
                   />
                 </SettingRow>
-                <SettingRow
-                  label={t("settings.git.repository")}
-                  description={t("settings.git.sessionHint")}
-                  query={query}
-                >
-                  <input
-                    className="ui-input w-[14rem] px-2.5 py-2 text-xs"
-                    value={repository}
-                    onChange={(event) => setRepository(event.target.value)}
-                    placeholder="owner/repo"
-                  />
-                </SettingRow>
-                <SettingRow label={t("settings.git.token")} query={query}>
-                  <input
-                    className="ui-input w-[14rem] px-2.5 py-2 text-xs"
-                    type="password"
-                    value={token}
-                    onChange={(event) => setToken(event.target.value)}
-                    autoComplete="off"
-                  />
-                </SettingRow>
+                <p className="mb-0 mt-3 max-w-[62ch] text-[12px] leading-5 text-dim">{t("settings.git.githubHint")}</p>
               </SettingsGroup>
             )}
             {visibleSection.includes("preview") && (

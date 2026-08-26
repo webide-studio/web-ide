@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CaretDown, CaretRight, Circle, ArrowSquareOut, FileText, X } from "@phosphor-icons/react";
 import { listGitHubWorkflowRuns, listWorkflowRunJobs, streamJobLog } from "../../services/githubActionsClient";
-import { githubAuthUrl, githubProxyBase } from "../../services/githubAuthClient";
+import { githubAuthStartUrl, githubAuthUrl, githubProxyBase } from "../../services/githubAuthClient";
 import { useGitHubStore } from "../../stores/useGitHubStore";
 import type { GitHubConclusion, GitHubWorkflowJob, GitHubWorkflowRun, GitHubRunStatus } from "../../types/github";
 import { formatRelativeTime } from "../../utils/formatRelativeTime";
@@ -46,28 +46,22 @@ function statusKey(run: GitHubWorkflowRun): string {
 export function GitHubActions() {
   const { t, i18n } = useTranslation();
   const repository = useGitHubStore((state) => state.repository);
-  const token = useGitHubStore((state) => state.token);
   const setRepository = useGitHubStore((state) => state.setRepository);
-  const setToken = useGitHubStore((state) => state.setToken);
   const bffBaseUrl = useGitHubStore((state) => state.bffBaseUrl);
   const bffLogin = useGitHubStore((state) => state.bffLogin);
   const bffChecking = useGitHubStore((state) => state.bffChecking);
   const setBffBaseUrl = useGitHubStore((state) => state.setBffBaseUrl);
   const checkBffSession = useGitHubStore((state) => state.checkBffSession);
-  const [bffDraft, setBffDraft] = useState(bffBaseUrl);
   // BFF 会话是 HttpOnly Cookie，只能通过探测 /api/github/user 获知登录态。
   useEffect(() => {
     if (bffBaseUrl.trim()) void checkBffSession();
   }, [bffBaseUrl, checkBffSession]);
   const proxyBase = bffLogin !== null ? githubProxyBase(bffBaseUrl) : "";
   const bffConnected = Boolean(proxyBase);
-  const commitBffUrl = () => {
-    if (bffDraft.trim() !== bffBaseUrl.trim()) setBffBaseUrl(bffDraft);
-  };
   const signIn = () => {
-    commitBffUrl();
-    const target = bffDraft.trim() || bffBaseUrl.trim();
-    if (target) window.location.assign(githubAuthUrl(target, "auth/github/start"));
+    const target = bffBaseUrl.trim() || window.location.origin;
+    if (!bffBaseUrl.trim()) setBffBaseUrl(target);
+    window.location.assign(githubAuthStartUrl(target, window.location.origin));
   };
   const signOut = () => {
     if (bffBaseUrl.trim()) window.location.assign(githubAuthUrl(bffBaseUrl, "auth/logout"));
@@ -89,14 +83,14 @@ export function GitHubActions() {
 
   const load = useCallback(
     async (silent = false) => {
-      if (!repository.trim() || (!token.trim() && !bffConnected)) return;
+      if (!repository.trim() || !bffConnected) return;
       if (!silent) {
         setLoading(true);
         setError(null);
       }
       try {
         setRuns(
-          await listGitHubWorkflowRuns(repository, token, {
+          await listGitHubWorkflowRuns(repository, "", {
             perPage: 12,
             ...(bffConnected ? { baseUrl: proxyBase } : {}),
           }),
@@ -108,15 +102,15 @@ export function GitHubActions() {
         if (!silent) setLoading(false);
       }
     },
-    [repository, token, bffConnected, proxyBase, t],
+    [repository, bffConnected, proxyBase, t],
   );
 
   const hasActiveRuns = runs.some((run) => run.status !== "completed");
   useEffect(() => {
-    if (!hasActiveRuns || !repository.trim() || (!token.trim() && !bffConnected)) return;
+    if (!hasActiveRuns || !repository.trim() || !bffConnected) return;
     const timer = window.setInterval(() => void load(true), POLL_INTERVAL_MS);
     return () => window.clearInterval(timer);
-  }, [hasActiveRuns, repository, token, bffConnected, load]);
+  }, [hasActiveRuns, repository, bffConnected, load]);
 
   useEffect(
     () => () => {
@@ -145,7 +139,7 @@ export function GitHubActions() {
     if (jobsByRun[run.id]) return;
     setJobsByRun((previous) => ({ ...previous, [run.id]: { loading: true } }));
     try {
-      const jobs = await listWorkflowRunJobs(repository, run.id, token, bffConnected ? { baseUrl: proxyBase } : {});
+      const jobs = await listWorkflowRunJobs(repository, run.id, "", { baseUrl: proxyBase });
       setJobsByRun((previous) => ({ ...previous, [run.id]: { loading: false, jobs } }));
     } catch (reason) {
       setJobsByRun((previous) => ({
@@ -186,7 +180,7 @@ export function GitHubActions() {
         await streamJobLog(
           repository,
           job.id,
-          token,
+          "",
           (chunk) => {
             logBufferRef.current += chunk;
             if (logFlushTimerRef.current === null) {
@@ -302,46 +296,31 @@ export function GitHubActions() {
         )}
       </div>
       <p className="mb-2 mt-1 text-[10px] leading-4 text-faint">{t("github.sessionOnly")}</p>
-      <div className="mb-1">
-        <input
-          className="ui-input w-full px-2 py-1.5 font-mono text-[10px]"
-          value={bffDraft}
-          onChange={(event) => setBffDraft(event.target.value)}
-          onBlur={commitBffUrl}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") (event.currentTarget as HTMLInputElement).blur();
-          }}
-          placeholder={t("github.bff.url")}
-          aria-label={t("github.bff.url")}
-          autoComplete="off"
-          spellCheck={false}
-        />
-        <p className="mb-0 mt-1 flex items-center gap-1 text-[10px] leading-4 text-faint">
-          {bffChecking ? (
-            t("github.bff.checking")
-          ) : bffLogin !== null ? (
-            <>
-              <Circle size={7} weight="fill" className="text-success" />
-              {t("github.bff.signedInAs", { login: bffLogin })}
-            </>
-          ) : (
-            t("github.bff.notSignedIn")
-          )}
-          <span className="flex-1" />
-          {bffLogin !== null ? (
-            <button className="ui-control px-1 py-0 font-mono text-[9px] text-dim" onClick={signOut}>
-              {t("github.bff.signOut")}
-            </button>
-          ) : (
-            <button
-              className="ui-control px-1 py-0 font-mono text-[9px] text-accent-bright disabled:opacity-40"
-              disabled={bffChecking || !bffDraft.trim()}
-              onClick={signIn}
-            >
-              {t("github.bff.signIn")}
-            </button>
-          )}
-        </p>
+      <div className="mb-2 flex items-center gap-2 rounded-md border border-line bg-deep/60 px-2 py-1.5 text-[10px] leading-4 text-faint">
+        {bffChecking ? (
+          t("github.bff.checking")
+        ) : bffLogin !== null ? (
+          <>
+            <Circle size={7} weight="fill" className="text-success" />
+            {t("github.bff.signedInAs", { login: bffLogin })}
+          </>
+        ) : (
+          t("github.bff.notSignedIn")
+        )}
+        <span className="flex-1" />
+        {bffLogin !== null ? (
+          <button className="ui-control px-1.5 py-0.5 font-mono text-[9px] text-dim" onClick={signOut}>
+            {t("github.bff.signOut")}
+          </button>
+        ) : (
+          <button
+            className="ui-control px-1.5 py-0.5 font-mono text-[9px] text-accent-bright disabled:opacity-40"
+            disabled={bffChecking}
+            onClick={signIn}
+          >
+            {t("github.bff.signIn")}
+          </button>
+        )}
       </div>
       <input
         className="ui-input mb-1 w-full px-2 py-1.5 font-mono text-[10px]"
@@ -352,20 +331,9 @@ export function GitHubActions() {
         autoComplete="off"
         spellCheck={false}
       />
-      {!bffConnected && (
-        <input
-          className="ui-input w-full px-2 py-1.5 font-mono text-[10px]"
-          type="password"
-          value={token}
-          onChange={(event) => setToken(event.target.value)}
-          placeholder={t("github.token")}
-          aria-label={t("github.token")}
-          autoComplete="off"
-        />
-      )}
       <button
         className="ui-control mt-2 w-full border-line px-2 py-1.5 text-[10px] text-accent-bright"
-        disabled={loading}
+        disabled={loading || !bffConnected || !repository.trim()}
         onClick={() => void load()}
       >
         {loading ? t("github.loading") : t("github.loadActions")}
