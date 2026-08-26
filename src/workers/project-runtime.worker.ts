@@ -10,6 +10,10 @@ let initialized: Promise<void> | null = null
 const reactInternalRuntime = `
 let root = null;
 export const Fragment = Symbol.for('ide.fragment');
+// Starter projects are wrapped in <StrictMode>.  It has no visual effect in the
+// lightweight in-browser renderer, but it must behave like React's transparent
+// wrapper so that the runtime bundle can resolve the named import.
+export const StrictMode = ({ children }) => children ?? null;
 export const jsx = (type, props, key) => ({ type, props: { ...(props || {}), ...(key === undefined ? {} : { key }) } });
 export const jsxs = jsx;
 export const jsxDEV = jsx;
@@ -38,13 +42,13 @@ export const useEffect = (effect, dependencies) => { if (!root) throw new Error(
 export const useMemo = (factory, dependencies) => { if (!root) return factory(); const index = root.cursor++; const previous = root.hooks[index]; if (previous && Array.isArray(dependencies) && sameDependencies(previous.dependencies, dependencies)) return previous.value; const value = factory(); root.hooks[index] = { dependencies, value }; return value; };
 export const useCallback = (callback, dependencies) => useMemo(() => callback, dependencies);
 export const createElement = (type, props, ...children) => jsx(type, { ...(props || {}), ...(children.length ? { children: children.length === 1 ? children[0] : children } : {}) });
-const React = { Fragment, createElement, useState, useEffect, useMemo, useCallback };
+const React = { Fragment, StrictMode, createElement, useState, useEffect, useMemo, useCallback };
 export default React;
 export const __ideRender = (container, element) => { if (!root || root.container !== container) root = { container, element, hooks: [], effects: [], cursor: 0 }; else root.element = element; rerender(); };
 `
 
 const reactRuntime = `
-export { Fragment, jsx, jsxs, jsxDEV, createElement, useState, useEffect, useMemo, useCallback } from 'ide:react-internal';
+export { Fragment, StrictMode, jsx, jsxs, jsxDEV, createElement, useState, useEffect, useMemo, useCallback } from 'ide:react-internal';
 export { default } from 'ide:react-internal';
 `
 
