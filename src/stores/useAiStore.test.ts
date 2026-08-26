@@ -5,7 +5,7 @@ const runIdeAiAgent = vi.hoisted(() => vi.fn())
 vi.mock('../services/ideAiAgent', () => ({ runIdeAiAgent }))
 
 import { loadSecrets } from '../services/secretStore'
-import { readFakeOpfsFile } from '../test/fakeOpfs'
+import { readFakeOpfsFile, resetFakeOpfs } from '../test/fakeOpfs'
 import { loadKeys, useAiStore } from './useAiStore'
 import { useIdeStore } from './ide'
 import type { AiConversation } from '../types/ai'
@@ -54,6 +54,7 @@ describe('AI store request lifecycle', () => {
   beforeEach(() => {
     runIdeAiAgent.mockReset()
     localStorage.clear()
+    resetFakeOpfs()
     resetStore()
   })
 

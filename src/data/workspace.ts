@@ -9,6 +9,13 @@ export const starterFiles: WorkspaceFile[] = [
     content: `import { useState } from 'react'\nimport './styles.css'\n\nexport default function App() {\n  const [ready, setReady] = useState(true)\n\n  return (\n    <main className="hero">\n      <span>WEB IDE / 01</span>\n      <h1>Build without breaking your flow.</h1>\n      <p>Everything you need, in one thoughtful workspace.</p>\n      <button onClick={() => setReady(!ready)}>\n        {ready ? 'Ship it' : 'Keep building'}\n      </button>\n    </main>\n  )\n}`,
   },
   {
+    id: 'main',
+    name: 'main.tsx',
+    path: 'src/main.tsx',
+    type: 'tsx',
+    content: `import { StrictMode } from 'react'\nimport { createRoot } from 'react-dom/client'\nimport App from './App'\n\ncreateRoot(document.getElementById('root')!).render(\n  <StrictMode>\n    <App />\n  </StrictMode>,\n)`,
+  },
+  {
     id: 'style',
     name: 'styles.css',
     path: 'src/styles.css',
@@ -27,6 +34,6 @@ export const starterFiles: WorkspaceFile[] = [
     name: 'package.json',
     path: 'package.json',
     type: 'json',
-    content: `{\n  "name": "orbit-studio",\n  "private": true,\n  "scripts": { "dev": "vite", "build": "vite build" },\n  "dependencies": { "react": "^19.0.0" }\n}`,
+    content: `{\n  "name": "orbit-studio",\n  "private": true,\n  "scripts": { "dev": "vite", "build": "vite build" },\n  "dependencies": { "react": "^19.0.0", "react-dom": "^19.0.0" }\n}`,
   },
 ]
