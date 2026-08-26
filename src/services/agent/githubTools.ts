@@ -3,7 +3,7 @@ import { listWorkflowRunJobs, listGitHubWorkflowRuns, streamJobLog, parseReposit
 import { capLogTail, stripAnsiEscapes } from '../../utils/logText'
 import { clampedNumber, fail, ok, optionalString, remoteFailure, str, num } from './toolkit'
 
-export type GitHubConnection = { repository: string; token: string }
+export type GitHubConnection = { repository: string; token: string; baseUrl?: string }
 
 export const agentGithubTools: AgentToolDefinition[] = [
   {
@@ -79,6 +79,7 @@ export async function executeAgentGithubTool(
       const runs = await listGitHubWorkflowRuns(targetRepository(input, connection), connection.token, {
         branch: optionalString(input, 'branch'),
         perPage: clampedNumber(input, 'limit', 10, 1, 20),
+        baseUrl: connection.baseUrl,
       })
       return ok({ repository: connection.repository, runs })
     }
@@ -88,6 +89,7 @@ export async function executeAgentGithubTool(
         return fail('invalid_input', 'run_id must be a numeric workflow run id.')
       const jobs = await listWorkflowRunJobs(targetRepository(input, connection), Math.trunc(runId), connection.token, {
         perPage: clampedNumber(input, 'limit', 20, 1, 50),
+        baseUrl: connection.baseUrl,
       })
       return ok({
         runId: Math.trunc(runId),
@@ -110,9 +112,15 @@ export async function executeAgentGithubTool(
         return fail('invalid_input', 'job_id must be a numeric job id.')
       const maxChars = clampedNumber(input, 'max_chars', 12_000, 500, 40_000)
       let text = ''
-      await streamJobLog(targetRepository(input, connection), Math.trunc(jobId), connection.token, (chunk) => {
-        text += chunk
-      })
+      await streamJobLog(
+        targetRepository(input, connection),
+        Math.trunc(jobId),
+        connection.token,
+        (chunk) => {
+          text += chunk
+        },
+        { baseUrl: connection.baseUrl },
+      )
       const cleaned = capLogTail(stripAnsiEscapes(text), maxChars)
       return ok({
         jobId: Math.trunc(jobId),

@@ -201,6 +201,14 @@ const resources = {
       github: {
         actions: 'GITHUB ACTIONS',
         sessionOnly: 'Repository and token stay in this browser session only.',
+        bff: {
+          url: 'BFF base URL (e.g. https://bff.example.com)',
+          checking: 'Checking session…',
+          signedInAs: 'Signed in as {{login}}',
+          notSignedIn: 'Not signed in — fill the BFF base URL to sign in with GitHub.',
+          signIn: 'Sign in with GitHub',
+          signOut: 'Sign out',
+        },
         repository: 'owner/repository',
         token: 'Fine-grained token',
         loadActions: 'Load workflow runs',
@@ -551,6 +559,14 @@ const resources = {
       github: {
         actions: 'GITHUB ACTIONS',
         sessionOnly: '仓库和令牌仅保留在当前浏览器会话中。',
+        bff: {
+          url: 'BFF 服务地址（如 https://bff.example.com）',
+          checking: '正在检查登录状态…',
+          signedInAs: '已登录：{{login}}',
+          notSignedIn: '未登录——填入 BFF 服务地址即可用 GitHub 登录。',
+          signIn: '使用 GitHub 登录',
+          signOut: '退出登录',
+        },
         repository: '所有者/仓库',
         token: '细粒度令牌',
         loadActions: '加载工作流运行',

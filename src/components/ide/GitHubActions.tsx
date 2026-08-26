@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CaretDown, CaretRight, Circle, ArrowSquareOut, FileText, X } from "@phosphor-icons/react";
 import { listGitHubWorkflowRuns, listWorkflowRunJobs, streamJobLog } from "../../services/githubActionsClient";
+import { githubAuthUrl, githubProxyBase } from "../../services/githubAuthClient";
 import { useGitHubStore } from "../../stores/useGitHubStore";
 import type { GitHubConclusion, GitHubWorkflowJob, GitHubWorkflowRun, GitHubRunStatus } from "../../types/github";
 import { formatRelativeTime } from "../../utils/formatRelativeTime";
@@ -48,6 +49,29 @@ export function GitHubActions() {
   const token = useGitHubStore((state) => state.token);
   const setRepository = useGitHubStore((state) => state.setRepository);
   const setToken = useGitHubStore((state) => state.setToken);
+  const bffBaseUrl = useGitHubStore((state) => state.bffBaseUrl);
+  const bffLogin = useGitHubStore((state) => state.bffLogin);
+  const bffChecking = useGitHubStore((state) => state.bffChecking);
+  const setBffBaseUrl = useGitHubStore((state) => state.setBffBaseUrl);
+  const checkBffSession = useGitHubStore((state) => state.checkBffSession);
+  const [bffDraft, setBffDraft] = useState(bffBaseUrl);
+  // BFF 会话是 HttpOnly Cookie，只能通过探测 /api/github/user 获知登录态。
+  useEffect(() => {
+    if (bffBaseUrl.trim()) void checkBffSession();
+  }, [bffBaseUrl, checkBffSession]);
+  const proxyBase = bffLogin !== null ? githubProxyBase(bffBaseUrl) : "";
+  const bffConnected = Boolean(proxyBase);
+  const commitBffUrl = () => {
+    if (bffDraft.trim() !== bffBaseUrl.trim()) setBffBaseUrl(bffDraft);
+  };
+  const signIn = () => {
+    commitBffUrl();
+    const target = bffDraft.trim() || bffBaseUrl.trim();
+    if (target) window.location.assign(githubAuthUrl(target, "auth/github/start"));
+  };
+  const signOut = () => {
+    if (bffBaseUrl.trim()) window.location.assign(githubAuthUrl(bffBaseUrl, "auth/logout"));
+  };
   const [runs, setRuns] = useState<GitHubWorkflowRun[]>([]);
   const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -65,13 +89,18 @@ export function GitHubActions() {
 
   const load = useCallback(
     async (silent = false) => {
-      if (!repository.trim() || !token.trim()) return;
+      if (!repository.trim() || (!token.trim() && !bffConnected)) return;
       if (!silent) {
         setLoading(true);
         setError(null);
       }
       try {
-        setRuns(await listGitHubWorkflowRuns(repository, token, { perPage: 12 }));
+        setRuns(
+          await listGitHubWorkflowRuns(repository, token, {
+            perPage: 12,
+            ...(bffConnected ? { baseUrl: proxyBase } : {}),
+          }),
+        );
         setHasLoaded(true);
       } catch (reason) {
         setError(t(`github.errors.${reason instanceof Error ? reason.message : "requestFailed"}`));
@@ -79,15 +108,15 @@ export function GitHubActions() {
         if (!silent) setLoading(false);
       }
     },
-    [repository, token, t],
+    [repository, token, bffConnected, proxyBase, t],
   );
 
   const hasActiveRuns = runs.some((run) => run.status !== "completed");
   useEffect(() => {
-    if (!hasActiveRuns || !repository.trim() || !token.trim()) return;
+    if (!hasActiveRuns || !repository.trim() || (!token.trim() && !bffConnected)) return;
     const timer = window.setInterval(() => void load(true), POLL_INTERVAL_MS);
     return () => window.clearInterval(timer);
-  }, [hasActiveRuns, repository, token, load]);
+  }, [hasActiveRuns, repository, token, bffConnected, load]);
 
   useEffect(
     () => () => {
@@ -116,7 +145,7 @@ export function GitHubActions() {
     if (jobsByRun[run.id]) return;
     setJobsByRun((previous) => ({ ...previous, [run.id]: { loading: true } }));
     try {
-      const jobs = await listWorkflowRunJobs(repository, run.id, token);
+      const jobs = await listWorkflowRunJobs(repository, run.id, token, bffConnected ? { baseUrl: proxyBase } : {});
       setJobsByRun((previous) => ({ ...previous, [run.id]: { loading: false, jobs } }));
     } catch (reason) {
       setJobsByRun((previous) => ({
@@ -168,7 +197,7 @@ export function GitHubActions() {
               }, LOG_FLUSH_MS);
             }
           },
-          { signal: controller.signal },
+          { baseUrl: proxyBase || undefined, signal: controller.signal },
         );
         if (logFlushTimerRef.current !== null) {
           window.clearTimeout(logFlushTimerRef.current);
@@ -273,6 +302,47 @@ export function GitHubActions() {
         )}
       </div>
       <p className="mb-2 mt-1 text-[10px] leading-4 text-faint">{t("github.sessionOnly")}</p>
+      <div className="mb-1">
+        <input
+          className="ui-input w-full px-2 py-1.5 font-mono text-[10px]"
+          value={bffDraft}
+          onChange={(event) => setBffDraft(event.target.value)}
+          onBlur={commitBffUrl}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") (event.currentTarget as HTMLInputElement).blur();
+          }}
+          placeholder={t("github.bff.url")}
+          aria-label={t("github.bff.url")}
+          autoComplete="off"
+          spellCheck={false}
+        />
+        <p className="mb-0 mt-1 flex items-center gap-1 text-[10px] leading-4 text-faint">
+          {bffChecking ? (
+            t("github.bff.checking")
+          ) : bffLogin !== null ? (
+            <>
+              <Circle size={7} weight="fill" className="text-success" />
+              {t("github.bff.signedInAs", { login: bffLogin })}
+            </>
+          ) : (
+            t("github.bff.notSignedIn")
+          )}
+          <span className="flex-1" />
+          {bffLogin !== null ? (
+            <button className="ui-control px-1 py-0 font-mono text-[9px] text-dim" onClick={signOut}>
+              {t("github.bff.signOut")}
+            </button>
+          ) : (
+            <button
+              className="ui-control px-1 py-0 font-mono text-[9px] text-accent-bright disabled:opacity-40"
+              disabled={bffChecking || !bffDraft.trim()}
+              onClick={signIn}
+            >
+              {t("github.bff.signIn")}
+            </button>
+          )}
+        </p>
+      </div>
       <input
         className="ui-input mb-1 w-full px-2 py-1.5 font-mono text-[10px]"
         value={repository}
@@ -282,15 +352,17 @@ export function GitHubActions() {
         autoComplete="off"
         spellCheck={false}
       />
-      <input
-        className="ui-input w-full px-2 py-1.5 font-mono text-[10px]"
-        type="password"
-        value={token}
-        onChange={(event) => setToken(event.target.value)}
-        placeholder={t("github.token")}
-        aria-label={t("github.token")}
-        autoComplete="off"
-      />
+      {!bffConnected && (
+        <input
+          className="ui-input w-full px-2 py-1.5 font-mono text-[10px]"
+          type="password"
+          value={token}
+          onChange={(event) => setToken(event.target.value)}
+          placeholder={t("github.token")}
+          aria-label={t("github.token")}
+          autoComplete="off"
+        />
+      )}
       <button
         className="ui-control mt-2 w-full border-line px-2 py-1.5 text-[10px] text-accent-bright"
         disabled={loading}

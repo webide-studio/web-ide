@@ -78,7 +78,7 @@ describe("GitHub Actions panel", () => {
     expect(listRuns).toHaveBeenCalledWith("a/b", "token", { perPage: 12 });
     await user.click(screen.getByRole("button", { name: /View jobs: Quality/ }));
     expect(await screen.findByText("build")).toBeInTheDocument();
-    expect(listJobs).toHaveBeenCalledWith("a/b", 7, "token");
+    expect(listJobs).toHaveBeenCalledWith("a/b", 7, "token", {});
     expect(screen.getByText("2/2 steps")).toBeInTheDocument();
   });
 

@@ -1,6 +1,7 @@
 import { useGitHubStore } from '../../stores/useGitHubStore'
 import { useIdeStore } from '../../stores/ide'
 import { useTodoStore } from '../../stores/useTodoStore'
+import { githubProxyBase } from '../githubAuthClient'
 import type { AgentToolContext, AgentToolDefinition, AgentToolRegistry } from '../../types/agentTools'
 import {
   agentInteractionTools,
@@ -51,7 +52,9 @@ function sessionTodoBackend(): TodoBackend {
 }
 
 function connectedGitHub(): GitHubConnection {
-  const { repository, token } = useGitHubStore.getState()
+  const { repository, token, bffBaseUrl, bffLogin } = useGitHubStore.getState()
+  // BFF 登录态优先走会话 Cookie；否则回退到面板里的细粒度 token。
+  if (bffLogin !== null && bffBaseUrl.trim()) return { repository, token, baseUrl: githubProxyBase(bffBaseUrl) }
   return { repository, token }
 }
 
