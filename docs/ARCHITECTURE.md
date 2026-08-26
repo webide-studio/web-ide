@@ -4,7 +4,7 @@
 
 1. **本地优先**：工作区默认驻留在浏览器 OPFS，而非服务器或宿主机。
 2. **明确隔离**：持久化、终端计算与项目构建分别位于独立 Web Worker，UI 线程只负责交互与渲染。
-3. **渐进增强**：OPFS 不可用时，IDE 仍以内存模式可编辑；重型面板和语言支持按需加载。
+3. **OPFS 为硬性前提**：启动时主线程写入/读回探针验证 OPFS 可用性，不可用则渲染全屏拦截页、不挂载应用；重型面板和语言支持按需加载。
 4. **可维护性**：组件、状态、服务、Worker、类型和纯工具按职责分层，跨层通信通过显式的类型化边界完成。
 5. **安全保守**：终端是有限命令集，不模拟宿主机权限或任意程序运行。
 
@@ -54,7 +54,7 @@ sequenceDiagram
   C-->>S: 更新分析与 saved 状态
 ```
 
-保存使用文件级版本号避免旧请求覆盖新状态。若 Worker 或 OPFS 调用失败，状态层会进入内存模式并标记为未保存；界面仍可继续编辑。
+保存使用文件级版本号避免旧请求覆盖新状态。OPFS 写入失败不会切换存储模式：状态标记为未保存并在控制台记录错误，等待下一次保存重试。
 
 ### 工作区持久化格式
 
@@ -70,13 +70,15 @@ web-ide-workspace/
     └── files/<file-id>.json
 ```
 
-工作区注册表（名称与激活项）保存在 `localStorage` 的 `orbit-web-ide-workspaces` 中；切换工作区时会冲刷未完成的保存定时器并使旧版本号失效，避免跨作用域的迟到写入。
+工作区注册表（名称与激活项）保存在 `localStorage` 的 `web-ide-workspaces` 中；切换工作区时会冲刷未完成的保存定时器并使旧版本号失效，避免跨作用域的迟到写入；水合失败时注册表与激活项会回滚到上一个工作区。
+
+编辑器会话按工作区记录在 `web-ide-session` 中：活动文件 ID 与资源管理器、预览、Git、终端面板的开合状态。选择文件或切换面板时写入，工作区水合、切换时恢复，删除工作区时一并清除。浏览器端 Git 仓库同样按工作区隔离：每个工作区在 LightningFS 命名空间 `web-ide-git` 下拥有独立的 `/workspaces/<workspace-id>` 目录，分支与提交历史互不可见。
 
 `manifest.json` 仅保存文件 ID、名称、路径、类型以及文件夹元数据；文件正文存放在 `files/` 下。文本文件使用 UTF-8 字符串；二进制资产使用 Base64、`encoding: "base64"` 与 `mimeType` 元数据保存，避免把任意字节错误解码为文本。Worker 按解码后的字节数计算大小并将所有写入排入单一 Promise 队列，避免并发修改造成 manifest 丢失更新。旧版仅包含文件数组的 manifest 会被兼容读取。
 
 ### AI 会话持久化
 
-AI 会话按工作区分组保存在 `localStorage` 的 `orbit-web-ide-ai-sessions`：`{ conversations, activeByWorkspace }`。读取时逐条校验并清洗消息结构，超过 100 个会话按最近更新淘汰；API Key 永不进入该存储。提供商注册表（不含密钥）、代理模式、布局与编辑器偏好分别存放在各自的 `orbit-web-ide-*` 键中。
+AI 会话按工作区分组保存在 `localStorage` 的 `web-ide-ai-sessions`：`{ conversations, activeByWorkspace }`。读取时逐条校验并清洗消息结构，超过 100 个会话按最近更新淘汰；API Key 永不进入该存储。提供商注册表（不含密钥）、代理模式、布局与编辑器偏好分别存放在各自的 `web-ide-*` 键中；API Key 由 `secretStore.ts` 以 AES-GCM 加密封装后写入 OPFS（`web-ide-secrets/`），封装密钥为 IndexedDB（`web-ide-keystore`）中的不可导出 CryptoKey——明文不落盘，读写经单一异步队列串行化并在启动时水合。
 
 导入 ZIP 与恢复示例工作区会调用 `replaceWorkspace`：Worker 先写入完整的新文件集合、删除不再存在的旧文件，再一次性写入新的 manifest，并返回每个文件的分析结果。这个操作同样通过队列串行化，避免逐文件导入时留下旧工作区条目。
 
@@ -117,11 +119,11 @@ AI 会话按工作区分组保存在 `localStorage` 的 `orbit-web-ide-ai-sessio
 
 ## 工作区预览
 
-预览面板将工作区文件编译为 `srcDoc`，而不是访问宿主机或启动开发服务器。`ProjectRuntimeClient` 把文件快照发送至 `project-runtime.worker.ts`；后者通过 `esbuild-wasm` 解析工作区内的 TS、JS、JSX、TSX、JSON、CSS 与相对模块，将 IIFE JavaScript 和 CSS 返回。二进制模块以 `export default "data:<mime>;base64,…"` 参与构建；预览层还会重写工作区 CSS `url()` 以及 HTML 图片、媒体、字幕和图标的相对引用为 Data URL。编译/链接错误带文件及行列信息，并显示在问题面板。随后预览层把产物注入受限 iframe，并注入控制台/错误消息桥。iframe 使用 `sandbox="allow-scripts"`，且内联 CSP 默认拒绝网络、外部脚本和外部样式；来自预览的消息必须同时匹配 iframe window 与 `orbit-preview` 来源标识才会被 UI 接收。
+预览面板将工作区文件编译为 `srcDoc`，而不是访问宿主机或启动开发服务器。`ProjectRuntimeClient` 把文件快照发送至 `project-runtime.worker.ts`；后者通过 `esbuild-wasm` 解析工作区内的 TS、JS、JSX、TSX、JSON、CSS 与相对模块，将 IIFE JavaScript 和 CSS 返回。二进制模块以 `export default "data:<mime>;base64,…"` 参与构建；预览层还会重写工作区 CSS `url()` 以及 HTML 图片、媒体、字幕和图标的相对引用为 Data URL。编译/链接错误带文件及行列信息，并显示在问题面板。随后预览层把产物注入受限 iframe，并注入控制台/错误消息桥。iframe 使用 `sandbox="allow-scripts"`，且内联 CSP 默认拒绝网络、外部脚本和外部样式；来自预览的消息必须同时匹配 iframe window 与 `ide-preview` 来源标识才会被 UI 接收。
 
 用户可手动启用“联网资源”开关。启用后，CSP 只允许 HTTPS `connect-src`、脚本、样式、图片、字体与媒体，可加载常见 CDN 资源；它不会授予 iframe 与父页面同源权限，也不会放行 HTTP、宿主机或浏览器特权 API。该许可默认关闭，且只保存在当前预览会话中。
 
-预览可选择任一工作区 HTML 入口，该路径同时传入 `ProjectRuntimeClient`，使对应的模块入口在 Worker 中构建。检查元素模式是单向受控桥：父页面只向当前 iframe window 发送开关消息；iframe 在模式开启时截获点击并仅回传选择器、标签、尺寸、ID、类名与截断文本。这些消息仍需匹配 `event.source` 和 `orbit-preview` 标识，不能访问父页面 DOM 或权限。
+预览可选择任一工作区 HTML 入口，该路径同时传入 `ProjectRuntimeClient`，使对应的模块入口在 Worker 中构建。检查元素模式是单向受控桥：父页面只向当前 iframe window 发送开关消息；iframe 在模式开启时截获点击并仅回传选择器、标签、尺寸、ID、类名与截断文本。这些消息仍需匹配 `event.source` 和 `ide-preview` 标识，不能访问父页面 DOM 或权限。
 
 这是一项受限的浏览器项目运行时，不是完整 JavaScript 生态。它支持相对模块和 `react`、`react-dom/client`、`react/jsx-runtime` 的轻量兼容实现（`useState`、`useEffect`、`useMemo`、`useCallback` 与 JSX），用于常见的单根组件示例。npm 第三方依赖、动态/裸包导入、Vite 插件、服务端 API、Node 内建模块、完整 React 协调/上下文/路由与热更新均不支持，并会产生构建诊断或需要外部构建环境。这样可以在本地优先、安全隔离和产品体积之间维持清晰边界。
 
@@ -140,7 +142,7 @@ UI 根据 `navigator.language` 默认选择中文或英文，回退语言为英�
 | 需求            | 首选位置                                                                      |
 | --------------- | ----------------------------------------------------------------------------- |
 | 新 UI 面板      | `src/components/`，重量较大时建立懒加载边界                                   |
-| 工作区动作      | `src/stores/ide/` 对应 slice，同时定义持久化和失败降级语义                    |
+| 工作区动作      | `src/stores/ide/` 对应 slice，同时定义持久化与失败上报语义                    |
 | 新终端命令      | `terminal-sandbox.worker.ts` 的 `stage` 与 `terminalMessages.ts`              |
 | 新语言支持      | `CodeEditor.tsx` 的 `languageLoaders`                                         |
 | 新文件类型      | `workspacePath.ts`、领域类型、图标与编辑器加载器                              |

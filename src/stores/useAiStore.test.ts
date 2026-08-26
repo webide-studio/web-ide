@@ -1,9 +1,12 @@
+import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const runIdeAiAgent = vi.hoisted(() => vi.fn())
 vi.mock('../services/ideAiAgent', () => ({ runIdeAiAgent }))
 
-import { useAiStore } from './useAiStore'
+import { loadSecrets } from '../services/secretStore'
+import { readFakeOpfsFile } from '../test/fakeOpfs'
+import { loadKeys, useAiStore } from './useAiStore'
 import { useIdeStore } from './ide'
 import type { AiConversation } from '../types/ai'
 
@@ -60,10 +63,44 @@ describe('AI store request lifecycle', () => {
 
   it('persists the chosen agent mode', () => {
     useAiStore.getState().setAgentMode('yolo')
-    expect(JSON.parse(localStorage.getItem('orbit-web-ide-ai-agent-mode') ?? '""')).toBe('yolo')
+    expect(JSON.parse(localStorage.getItem('web-ide-ai-agent-mode') ?? '""')).toBe('yolo')
     expect(useAiStore.getState().agentMode).toBe('yolo')
     useAiStore.getState().setAgentMode('normal')
     expect(useAiStore.getState().agentMode).toBe('normal')
+  })
+
+  it('persists provider API keys encrypted and clears them when the provider is removed', async () => {
+    useAiStore
+      .getState()
+      .upsertProvider(
+        {
+          id: 'provider-persist',
+          name: 'Test',
+          protocol: 'openai-compatible',
+          baseUrl: 'https://api.example.test/v1',
+          model: 'model-a',
+        },
+        'secret-key',
+      )
+    await vi.waitFor(async () => {
+      const raw = readFakeOpfsFile('web-ide-secrets', 'web-ide-ai-keys') ?? ''
+      expect(raw).not.toBe('')
+      expect(raw).not.toContain('secret-key')
+      await expect(loadSecrets('web-ide-ai-keys')).resolves.toEqual({
+        provider: 'key',
+        'provider-persist': 'secret-key',
+      })
+    })
+    useAiStore.getState().removeProvider('provider-persist')
+    await vi.waitFor(async () => {
+      await expect(loadSecrets('web-ide-ai-keys')).resolves.toEqual({ provider: 'key' })
+    })
+  })
+
+  it('ignores legacy plaintext persisted API keys and clears the artifact', async () => {
+    localStorage.setItem('web-ide-ai-keys', JSON.stringify({ a: 'key-a', b: 42 }))
+    await expect(loadKeys()).resolves.toEqual({})
+    expect(localStorage.getItem('web-ide-ai-keys')).toBeNull()
   })
 
   it('creates conversations inside the current workspace group', () => {
@@ -85,7 +122,7 @@ describe('AI store request lifecycle', () => {
     const conversation = useAiStore.getState().conversations[0]
     expect(conversation.workspaceId).toBe('default')
     expect(conversation.title).toBe('Help me plan the week')
-    expect(localStorage.getItem('orbit-web-ide-ai-sessions')).toContain('Help me plan the week')
+    expect(localStorage.getItem('web-ide-ai-sessions')).toContain('Help me plan the week')
   })
 
   it('routes sends into the active conversation and streams deltas into it', async () => {
@@ -380,5 +417,23 @@ describe('AI store request lifecycle', () => {
     useIdeStore.setState({ activeWorkspaceId: 'default' })
     useAiStore.getState().clearMessages()
     expect(useAiStore.getState().conversations.find((item) => item.id === 'chat-a')?.messages).toHaveLength(0)
+  })
+
+  it('purges the whole conversation group when its workspace is deleted', () => {
+    seedConversation('chat-a')
+    seedConversation('chat-b', 'ws-other')
+    useIdeStore.setState({ activeWorkspaceId: 'ws-other' })
+    useAiStore.getState().selectConversation('chat-b') // persists the group pointer
+    useIdeStore.setState({ activeWorkspaceId: 'default' })
+
+    useAiStore.getState().purgeWorkspace('ws-other')
+    const state = useAiStore.getState()
+    expect(state.conversations.map((item) => item.id)).toEqual(['chat-a'])
+    expect(state.activeByWorkspace['ws-other']).toBeUndefined()
+    expect(state.activeByWorkspace.default).toBe('chat-a')
+
+    // Purging an unknown workspace is a no-op.
+    useAiStore.getState().purgeWorkspace('ws-missing')
+    expect(useAiStore.getState().conversations.map((item) => item.id)).toEqual(['chat-a'])
   })
 })

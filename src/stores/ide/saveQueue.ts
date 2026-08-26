@@ -60,44 +60,50 @@ export function scheduleDebouncedSave(file: WorkspaceFile, version: number, set:
           fileAnalyses: { ...state.fileAnalyses, [file.id]: analysis },
           status: 'saved',
         }))
-      } catch {
-        if (saveVersionIs(file.id, version)) set({ status: 'unsaved', storageMode: 'memory' })
+      } catch (error) {
+        console.error('Failed to save file to OPFS', error)
+        if (saveVersionIs(file.id, version)) set({ status: 'unsaved' })
       }
     }, 450),
   )
 }
 
+function onPersistFailure(set: Setter) {
+  return (error: unknown) => {
+    console.error('OPFS write failed', error)
+    set({ status: 'unsaved' })
+  }
+}
+
 export function upsertWithSave(
   previousFiles: WorkspaceFile[],
   updatedFiles: WorkspaceFile[],
-  storageMode: string,
   scope: string,
   set: Setter,
 ) {
   const filesById = new Map(previousFiles.map((file) => [file.id, file]))
   updatedFiles.forEach((file) => filesById.set(file.id, file))
-  set({ files: [...filesById.values()], status: storageMode === 'opfs' ? 'saving' : 'unsaved' })
-  if (storageMode === 'opfs')
-    updatedFiles.forEach((file) => scheduleDebouncedSave(file, nextSaveVersion(file.id), set, scope))
+  set({ files: [...filesById.values()], status: 'saving' })
+  updatedFiles.forEach((file) => scheduleDebouncedSave(file, nextSaveVersion(file.id), set, scope))
 }
 
 export function scheduleDelete(ids: string[], set: Setter, scope: string) {
   void Promise.all(ids.map((id) => opfsClient.deleteFile(id, scope))).then(
     () => set({ status: 'saved' }),
-    () => set({ status: 'unsaved', storageMode: 'memory' }),
+    onPersistFailure(set),
   )
 }
 
 export function persistFolders(folders: WorkspaceFolder[], set: Setter, scope: string) {
   void Promise.all(folders.map((folder) => opfsClient.saveFolder(folder, scope))).then(
     () => set({ status: 'saved' }),
-    () => set({ status: 'unsaved', storageMode: 'memory' }),
+    onPersistFailure(set),
   )
 }
 
 export function deletePersistedFolders(ids: string[], set: Setter, scope: string) {
   void Promise.all(ids.map((id) => opfsClient.deleteFolder(id, scope))).then(
     () => set({ status: 'saved' }),
-    () => set({ status: 'unsaved', storageMode: 'memory' }),
+    onPersistFailure(set),
   )
 }

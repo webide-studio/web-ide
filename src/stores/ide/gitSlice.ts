@@ -15,17 +15,21 @@ export function createGitSlice(
   set: Parameters<StateCreator<IdeStore, [], [], GitSlice>>[0],
   get: () => IdeStore,
 ): GitSlice {
+  // Every operation is scoped to the active workspace so repositories stay
+  // isolated per workspace.
+  const scope = () => get().activeWorkspaceId
   return {
     gitState: initialGitState,
-    refreshGit: async () => set({ gitState: await browserGitClient.getState(get().files) }),
-    initializeGit: async () => set({ gitState: await browserGitClient.initialize(get().files) }),
-    stageGitChanges: async (paths) => set({ gitState: await browserGitClient.stage(get().files, paths) }),
-    unstageGitChanges: async (paths) => set({ gitState: await browserGitClient.unstage(get().files, paths) }),
+    refreshGit: async () => set({ gitState: await browserGitClient.getState(scope(), get().files) }),
+    initializeGit: async () => set({ gitState: await browserGitClient.initialize(scope(), get().files) }),
+    stageGitChanges: async (paths) => set({ gitState: await browserGitClient.stage(scope(), get().files, paths) }),
+    unstageGitChanges: async (paths) => set({ gitState: await browserGitClient.unstage(scope(), get().files, paths) }),
     commitGitChanges: async (message, author) =>
-      set({ gitState: await browserGitClient.commit(get().files, message, author) }),
-    createGitBranch: async (branch) => set({ gitState: await browserGitClient.createBranch(get().files, branch) }),
+      set({ gitState: await browserGitClient.commit(scope(), get().files, message, author) }),
+    createGitBranch: async (branch) =>
+      set({ gitState: await browserGitClient.createBranch(scope(), get().files, branch) }),
     checkoutGitBranch: async (branch) => {
-      const result = await browserGitClient.checkout(get().files, branch)
+      const result = await browserGitClient.checkout(scope(), get().files, branch)
       await get().replaceWorkspace(result.snapshot)
       set({ gitState: result.state })
     },

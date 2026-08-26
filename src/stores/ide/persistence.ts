@@ -2,12 +2,23 @@ import { starterFiles } from '../../data/workspace'
 import type { EditorSettings, WorkspaceFile, WorkspaceMeta } from '../../types/workspace'
 import type { WorkspaceLayout } from './types'
 
-export const layoutStorageKey = 'orbit-web-ide-layout'
-export const editorSettingsStorageKey = 'orbit-web-ide-editor-settings'
-export const workspacesStorageKey = 'orbit-web-ide-workspaces'
+export const layoutStorageKey = 'web-ide-layout'
+export const editorSettingsStorageKey = 'web-ide-editor-settings'
+export const workspacesStorageKey = 'web-ide-workspaces'
+export const sessionStorageKey = 'web-ide-session'
 export const defaultWorkspaceId = 'default'
 export const defaultLayout: WorkspaceLayout = { explorerWidth: 250, previewWidth: 335, terminalHeight: 190 }
-export const defaultEditorSettings: EditorSettings = { fontSize: 13, lineWrap: false }
+const allowedTabSizes = [2, 4, 8] as const
+
+export const defaultEditorSettings: EditorSettings = {
+  fontSize: 13,
+  lineWrap: false,
+  tabSize: 2,
+  insertSpaces: true,
+  formatOnSave: false,
+  vimMode: false,
+  minimap: true,
+}
 export const maxAssetBytes = 10 * 1024 * 1024
 
 export function createId(prefix: string) {
@@ -71,12 +82,46 @@ export function writeLayout(layout: WorkspaceLayout) {
 
 export function readEditorSettings(): EditorSettings {
   const saved = readJsonSetting<EditorSettings>(editorSettingsStorageKey) ?? {}
+  const tabSize = Number(saved.tabSize)
   return {
     fontSize: clamp(saved.fontSize ?? defaultEditorSettings.fontSize, 11, 18),
     lineWrap: Boolean(saved.lineWrap),
+    tabSize: allowedTabSizes.includes(tabSize as (typeof allowedTabSizes)[number])
+      ? tabSize
+      : defaultEditorSettings.tabSize,
+    insertSpaces: saved.insertSpaces !== false,
+    formatOnSave: Boolean(saved.formatOnSave),
+    vimMode: Boolean(saved.vimMode),
+    minimap: saved.minimap !== false,
   }
 }
 
 export function writeEditorSettings(settings: EditorSettings) {
   writeJsonSetting(editorSettingsStorageKey, settings)
+}
+
+/** Per-workspace editor session: the restored active file and panel visibility. */
+export type WorkspaceSession = {
+  activeFileId?: string
+  explorerOpen?: boolean
+  previewOpen?: boolean
+  gitOpen?: boolean
+  terminalOpen?: boolean
+}
+
+export function readSession(workspaceId: string): WorkspaceSession {
+  const saved = readJsonSetting<Record<string, WorkspaceSession>>(sessionStorageKey)
+  return saved?.[workspaceId] ?? {}
+}
+
+export function updateSession(workspaceId: string, patch: WorkspaceSession) {
+  const saved = readJsonSetting<Record<string, WorkspaceSession>>(sessionStorageKey) ?? {}
+  writeJsonSetting(sessionStorageKey, { ...saved, [workspaceId]: { ...saved[workspaceId], ...patch } })
+}
+
+export function dropSession(workspaceId: string) {
+  const saved = readJsonSetting<Record<string, WorkspaceSession>>(sessionStorageKey)
+  if (!saved || !(workspaceId in saved)) return
+  delete saved[workspaceId]
+  writeJsonSetting(sessionStorageKey, saved)
 }

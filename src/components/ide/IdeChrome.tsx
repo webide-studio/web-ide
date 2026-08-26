@@ -4,19 +4,24 @@ import {
   DotsThreeVertical,
   GitBranch,
   MagnifyingGlass,
-  Planet,
   Play,
   Plus,
+  GearSix,
   Sparkle,
   SquaresFour,
 } from "@phosphor-icons/react";
 import { useTranslation } from "react-i18next";
+import { BrandMark } from "../BrandMark";
 import { SelectMenu } from "./SelectMenu";
+import { ModeSwitcher } from "../ModeSwitcher";
+import { useAiStore } from "../../stores/useAiStore";
 import { useIdeStore } from "../../stores/ide";
+import { useSettingsStore } from "../../stores/useSettingsStore";
 
 type TopbarProps = {
   onOpenExplorer: () => void;
   onOpenPalette: () => void;
+  onOpenSettings: () => void;
   onRun: () => void;
   onSwitchToSolo: () => void;
 };
@@ -77,8 +82,11 @@ function WorkspaceSwitcher() {
             onClick={() => {
               setManageOpen(false);
               const name = displayName(active?.name ?? "");
-              if (window.confirm(t("workspaceManager.deleteConfirm", { name })))
+              if (window.confirm(t("workspaceManager.deleteConfirm", { name }))) {
                 void deleteWorkspace(activeWorkspaceId);
+                // Drop the deleted workspace's AI conversation group.
+                useAiStore.getState().purgeWorkspace(activeWorkspaceId);
+              }
             }}
           >
             <span>{t("workspaceManager.delete")}</span>
@@ -89,8 +97,9 @@ function WorkspaceSwitcher() {
   );
 }
 
-export function Topbar({ onOpenExplorer, onOpenPalette, onRun, onSwitchToSolo }: TopbarProps) {
+export function Topbar({ onOpenExplorer, onOpenPalette, onOpenSettings, onRun, onSwitchToSolo }: TopbarProps) {
   const { t, i18n } = useTranslation();
+  const patchPreferences = useSettingsStore((state) => state.patch);
   return (
     <div
       role="banner"
@@ -102,9 +111,9 @@ export function Topbar({ onOpenExplorer, onOpenPalette, onRun, onSwitchToSolo }:
         title={t("aria.explorer")}
       >
         <span className="brand-mark grid size-7 place-items-center rounded-md border border-edge bg-raised text-accent shadow-[inset_0_1px_0_rgba(255,255,255,.05)]">
-          <Planet size={16} weight="fill" />
+          <BrandMark className="size-[18px]" />
         </span>
-        <span className="text-[17px] font-bold tracking-[-0.03em] text-ink">orbit</span>
+        <span className="text-[17px] font-bold tracking-[-0.03em] text-ink">Web IDE</span>
       </button>
       <WorkspaceSwitcher />
       <button
@@ -121,26 +130,25 @@ export function Topbar({ onOpenExplorer, onOpenPalette, onRun, onSwitchToSolo }:
         <Play size={10} weight="fill" />
         {t("run")}
       </button>
-      <button
-        className="ui-control border-accent/25 px-2 py-1 font-mono text-[9px] text-accent hover:border-accent/50 hover:bg-accent/10"
-        onClick={onSwitchToSolo}
-        title={t("modes.solo")}
-      >
-        <Sparkle size={10} weight="fill" className="mr-1 inline align-[-1px]" />
-        {t("modes.solo")}
-      </button>
+      <ModeSwitcher mode="ide" onSwitch={(next) => next === "solo" && onSwitchToSolo()} />
       <button
         className="ui-control min-w-7 p-1 font-mono text-[10px] text-dim"
-        onClick={() => void i18n.changeLanguage(i18n.language.startsWith("zh") ? "en" : "zh")}
+        onClick={() => {
+          const language = i18n.language.startsWith("zh") ? "en" : "zh";
+          void i18n.changeLanguage(language);
+          patchPreferences({ language });
+        }}
       >
         {i18n.language.startsWith("zh") ? "EN" : "中"}
       </button>
-      <span
-        className="avatar grid size-7 place-items-center rounded-md border border-edge bg-raised font-mono text-[9px] font-bold text-accent max-[760px]:hidden"
-        aria-hidden="true"
+      <button
+        className="ui-control grid size-7 place-items-center text-dim"
+        onClick={onOpenSettings}
+        aria-label={t("aria.settings")}
+        title={t("aria.settings")}
       >
-        DA
-      </span>
+        <GearSix size={15} />
+      </button>
     </div>
   );
 }
@@ -152,11 +160,13 @@ export function ActivityRail({
   onOpenExplorer,
   onOpenGit,
   onOpenAi,
+  onOpenSettings,
 }: {
   onOpenPalette: () => void;
   onOpenExplorer: () => void;
   onOpenGit: () => void;
   onOpenAi: () => void;
+  onOpenSettings: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -187,12 +197,20 @@ export function ActivityRail({
       </button>
       <span className="flex-1" />
       <button
-        className={`${railBase} mb-2 text-faint hover:text-ink`}
+        className={`${railBase} text-faint hover:text-ink`}
         onClick={onOpenAi}
         aria-label={t("ai.title")}
         title={t("ai.title")}
       >
         <Sparkle size={19} />
+      </button>
+      <button
+        className={`${railBase} mb-2 text-faint hover:text-ink`}
+        onClick={onOpenSettings}
+        aria-label={t("aria.settings")}
+        title={t("aria.settings")}
+      >
+        <GearSix size={19} />
       </button>
     </nav>
   );

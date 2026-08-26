@@ -18,7 +18,7 @@ import {
   scheduleDebouncedSave,
   upsertWithSave,
 } from './saveQueue'
-import { createId, maxAssetBytes } from './persistence'
+import { createId, maxAssetBytes, updateSession } from './persistence'
 import type { AssetDraft, DocumentSlice, IdeStore } from './types'
 
 export function createDocumentSlice(
@@ -32,7 +32,10 @@ export function createDocumentSlice(
     fileAnalyses: {},
     status: 'ready',
     storageMode: 'loading',
-    selectFile: (id) => set({ activeId: id, isExplorerOpen: false, isPaletteOpen: false, query: '' }),
+    selectFile: (id) => {
+      set({ activeId: id, isExplorerOpen: false, isPaletteOpen: false, query: '' })
+      updateSession(get().activeWorkspaceId, { activeFileId: id, explorerOpen: false })
+    },
     updateActiveFile: (content) => get().updateFileContent(get().activeId, content),
     updateFileContent: (id, content) => {
       const state = get()
@@ -42,14 +45,14 @@ export function createDocumentSlice(
       const nextVersion = nextSaveVersion(updatedFile.id)
       set((current) => ({
         files: current.files.map((file) => (file.id === updatedFile.id ? updatedFile : file)),
-        status: current.storageMode === 'opfs' ? 'saving' : 'unsaved',
+        status: 'saving',
       }))
-      if (state.storageMode === 'opfs') scheduleDebouncedSave(updatedFile, nextVersion, set, state.activeWorkspaceId)
+      scheduleDebouncedSave(updatedFile, nextVersion, set, state.activeWorkspaceId)
     },
     saveActiveFile: async () => {
       const state = get()
       const file = state.files.find((item) => item.id === state.activeId)
-      if (!file || state.storageMode !== 'opfs') return
+      if (!file) return
       cancelScheduledSave(file.id)
       const nextVersion = nextSaveVersion(file.id)
       set({ status: 'saving' })
@@ -57,12 +60,12 @@ export function createDocumentSlice(
         const analysis = await opfsClient.saveFile(file, state.activeWorkspaceId)
         if (saveVersionIs(file.id, nextVersion))
           set((current) => ({ fileAnalyses: { ...current.fileAnalyses, [file.id]: analysis }, status: 'saved' }))
-      } catch {
-        if (saveVersionIs(file.id, nextVersion)) set({ status: 'unsaved', storageMode: 'memory' })
+      } catch (error) {
+        console.error('Failed to save file to OPFS', error)
+        if (saveVersionIs(file.id, nextVersion)) set({ status: 'unsaved' })
       }
     },
-    upsertFiles: (updatedFiles) =>
-      upsertWithSave(get().files, updatedFiles, get().storageMode, get().activeWorkspaceId, set),
+    upsertFiles: (updatedFiles) => upsertWithSave(get().files, updatedFiles, get().activeWorkspaceId, set),
     deleteFiles: (ids) => {
       const state = get()
       ids.forEach((id) => {
@@ -74,24 +77,24 @@ export function createDocumentSlice(
       set({
         files: remainingFiles,
         activeId: ids.includes(state.activeId) ? (remainingFiles[0]?.id ?? '') : state.activeId,
-        status: state.storageMode === 'opfs' ? 'saving' : 'unsaved',
+        status: 'saving',
       })
-      if (state.storageMode === 'opfs') scheduleDelete(ids, set, state.activeWorkspaceId)
+      scheduleDelete(ids, set, state.activeWorkspaceId)
     },
     upsertFolders: (updatedFolders) => {
       const state = get()
       const foldersById = new Map(state.folders.map((folder) => [folder.id, folder]))
       updatedFolders.forEach((folder) => foldersById.set(folder.id, folder))
-      set({ folders: [...foldersById.values()], status: state.storageMode === 'opfs' ? 'saving' : 'unsaved' })
-      if (state.storageMode === 'opfs') persistFolders(updatedFolders, set, state.activeWorkspaceId)
+      set({ folders: [...foldersById.values()], status: 'saving' })
+      persistFolders(updatedFolders, set, state.activeWorkspaceId)
     },
     deleteFolders: (ids) => {
       const state = get()
       set({
         folders: state.folders.filter((folder) => !ids.includes(folder.id)),
-        status: state.storageMode === 'opfs' ? 'saving' : 'unsaved',
+        status: 'saving',
       })
-      if (state.storageMode === 'opfs') deletePersistedFolders(ids, set, state.activeWorkspaceId)
+      deletePersistedFolders(ids, set, state.activeWorkspaceId)
     },
     createFile: (input) => {
       const path = normalizeWorkspacePath(input)
@@ -193,10 +196,10 @@ export function createDocumentSlice(
         })
       set({
         folders: state.folders.map((item) => affectedFolders.find((next) => next.id === item.id) ?? item),
-        status: state.storageMode === 'opfs' ? 'saving' : 'unsaved',
+        status: 'saving',
       })
       get().upsertFiles(affectedFiles)
-      if (state.storageMode === 'opfs') persistFolders(affectedFolders, set, state.activeWorkspaceId)
+      persistFolders(affectedFolders, set, state.activeWorkspaceId)
       return { ok: true }
     },
     deleteFolder: (id) => {
@@ -210,15 +213,14 @@ export function createDocumentSlice(
       )
       set({
         folders: state.folders.filter((item) => !foldersToDelete.some((deleted) => deleted.id === item.id)),
-        status: state.storageMode === 'opfs' ? 'saving' : 'unsaved',
+        status: 'saving',
       })
       if (filesToDelete.length) get().deleteFiles(filesToDelete.map((file) => file.id))
-      if (state.storageMode === 'opfs')
-        deletePersistedFolders(
-          foldersToDelete.map((item) => item.id),
-          set,
-          state.activeWorkspaceId,
-        )
+      deletePersistedFolders(
+        foldersToDelete.map((item) => item.id),
+        set,
+        state.activeWorkspaceId,
+      )
       return { ok: true }
     },
     replaceWorkspace: async (snapshot: WorkspaceSnapshot) => {
@@ -235,7 +237,7 @@ export function createDocumentSlice(
         isPaletteOpen: false,
         status: state.storageMode === 'opfs' ? 'saving' : 'unsaved',
       })
-      if (state.storageMode !== 'opfs') return
+      updateSession(state.activeWorkspaceId, { activeFileId: snapshot.files[0].id, explorerOpen: false })
       try {
         const analyses = await opfsClient.replaceWorkspace(snapshot, state.activeWorkspaceId)
         if (!documentGenerationIs(generation)) return
@@ -243,8 +245,9 @@ export function createDocumentSlice(
           fileAnalyses: Object.fromEntries(snapshot.files.map((file, index) => [file.id, analyses[index]])),
           status: 'saved',
         })
-      } catch {
-        if (documentGenerationIs(generation)) set({ status: 'unsaved', storageMode: 'memory' })
+      } catch (error) {
+        console.error('Failed to replace workspace in OPFS', error)
+        if (documentGenerationIs(generation)) set({ status: 'unsaved' })
       }
     },
     resetWorkspace: async () =>

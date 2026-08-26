@@ -1,6 +1,6 @@
 # AI 提供商与 BYOK
 
-Orbit 采用 BYOK（Bring Your Own Key）模式。用户可以添加多个提供商、模型和 API 地址，但 API Key 只在当前浏览器会话的内存中保存：不会写入 OPFS、`localStorage`、ZIP 导出、工作区文件或 Git 历史。会话内容本身会持久化到 `localStorage`（见下文“多会话与持久化”），但其中不含任何密钥。
+Web IDE 采用 BYOK（Bring Your Own Key）模式。用户可以添加多个提供商、模型和 API 地址；提供商配置保存在本机浏览器的 `localStorage` 中，API Key 经加密后写入 OPFS（见下文“安全建议”），二者均不会上传到任何服务器。会话内容持久化到 `localStorage`（见下文“多会话与持久化”），其中不含任何密钥。
 
 ## 支持协议
 
@@ -49,7 +49,7 @@ AI 对话已经接入浏览器工作区的受限工具。模型不会收到工�
 | Anthropic Messages | `tools`、`tool_use` / `tool_result` 内容块                         |
 | Google Gemini      | `functionDeclarations`、`functionCall` / `functionResponse` 内容块 |
 
-Agent 最多执行 12 轮模型—工具往返，避免异常循环。工具执行遵循按工作区配置的审批模式（见下文“Agent 审批模式”）；被拒绝的操作会以结构化的前置条件失败结果返回模型。选择“停止”会取消网络请求或等待中的审批，已流式输出的部分内容会被保留。
+Agent 最多执行 12 轮模型—工具往返，避免异常循环。工具执行遵循全局统一的审批模式（见下文“Agent 审批模式”）；被拒绝的操作会以结构化的前置条件失败结果返回模型。选择“停止”会取消网络请求或等待中的审批，已流式输出的部分内容会被保留。
 
 工具只能访问当前浏览器工作区和已有的浏览器沙盒终端，不能访问宿主机、真实 Shell、Node 进程、网络、环境变量或包管理器。
 
@@ -69,7 +69,7 @@ Agent 最多执行 12 轮模型—工具往返，避免异常循环。工具执�
 
 AI 会话按工作区分组：每个工作区拥有独立的会话组，组内可创建多个命名会话。会话栏支持切换、新建、重命名和删除；首条用户消息会自动作为会话标题。
 
-会话内容（含思考过程）保存在 `localStorage` 的 `orbit-web-ide-ai-sessions` 中，刷新页面不丢失；超出 100 个会话时按最近使用淘汰。该存储不含 API Key——密钥仍仅在内存中，关闭页面即清除。
+会话内容（含思考过程）保存在 `localStorage` 的 `web-ide-ai-sessions` 中，刷新页面不丢失；超出 100 个会话时按最近使用淘汰。该存储不含 API Key——密钥单独保存在 `web-ide-ai-keys` 中，删除提供商时同步清除对应密钥。
 
 实现遵循各提供商的客户端工具调用循环：[OpenAI Chat Completions](https://platform.openai.com/docs/api-reference/chat)、[Anthropic Tool Use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/how-tool-use-works)、[Gemini Function Calling](https://ai.google.dev/gemini-api/docs/generate-content/function-calling)。
 
@@ -92,4 +92,4 @@ AI 会话按工作区分组：每个工作区拥有独立的会话组，组内�
 - 只创建最小权限、可撤销和有有效期的 API Key。
 - 生产环境建议使用服务端 Token Broker 或厂商的短期令牌机制，不要将长期生产密钥交给共享设备。
 - 不要在聊天内容、工作区、截图、Issue、终端输出或 Git 提交中粘贴密钥。
-- 关闭/刷新页面会清除已输入的 API Key；提供商元数据会保留，重新打开时需要重新输入 Key。
+- API Key 加密后保存在浏览器中：明文经 AES-GCM 封装为密文信封写入 OPFS（`web-ide-secrets/web-ide-ai-keys`），加密封装密钥是 IndexedDB（`web-ide-keystore`）中不可导出的 CryptoKey。拷贝磁盘上的存储数据无法还原密钥；但同源脚本仍可调用同样的浏览器 API 解密，请在受信任的设备与扩展环境下使用，并在共享设备上用完即删提供商。

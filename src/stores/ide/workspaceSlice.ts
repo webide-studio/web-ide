@@ -1,16 +1,21 @@
 import { opfsClient } from '../../services/opfsClient'
 import type { StateCreator } from 'zustand'
 import { starterFiles } from '../../data/workspace'
-import type { WorkspaceMeta } from '../../types/workspace'
+import type { WorkspaceFile, WorkspaceMeta } from '../../types/workspace'
 import {
   createId,
   defaultWorkspaceId,
+  dropSession,
   freshStarterFiles,
+  readSession,
   readWorkspaceRegistry,
   writeWorkspaceRegistry,
 } from './persistence'
 import { flushPendingSaves } from './saveQueue'
 import type { IdeStore, WorkspaceSlice } from './types'
+
+const restoredActiveFile = (files: WorkspaceFile[], wanted?: string) =>
+  files.find((file) => file.id === wanted)?.id ?? files[0]?.id ?? ''
 
 export function createWorkspaceSlice(
   set: Parameters<StateCreator<IdeStore, [], [], WorkspaceSlice>>[0],
@@ -23,19 +28,21 @@ export function createWorkspaceSlice(
     isHydrating: true,
     hydrateWorkspace: async () => {
       if (get().storageMode !== 'loading') return
-      try {
-        const result = await opfsClient.hydrate(starterFiles, get().activeWorkspaceId)
-        const fileAnalyses = Object.fromEntries(result.files.map((file, index) => [file.id, result.analyses[index]]))
-        set({
-          files: result.files,
-          folders: result.folders,
-          fileAnalyses,
-          isHydrating: false,
-          storageMode: result.storage,
-        })
-      } catch {
-        set({ isHydrating: false, storageMode: 'memory' })
-      }
+      const result = await opfsClient.hydrate(starterFiles, get().activeWorkspaceId)
+      const fileAnalyses = Object.fromEntries(result.files.map((file, index) => [file.id, result.analyses[index]]))
+      const session = readSession(get().activeWorkspaceId)
+      set({
+        files: result.files,
+        folders: result.folders,
+        fileAnalyses,
+        activeId: restoredActiveFile(result.files, session.activeFileId),
+        isExplorerOpen: session.explorerOpen ?? false,
+        isPreviewOpen: session.previewOpen ?? false,
+        isGitOpen: session.gitOpen ?? false,
+        isTerminalOpen: session.terminalOpen ?? true,
+        isHydrating: false,
+        storageMode: result.storage,
+      })
     },
     createWorkspace: async (name) => {
       const id = createId('ws')
@@ -55,11 +62,14 @@ export function createWorkspaceSlice(
         fileAnalyses: {},
         isExplorerOpen: false,
         isPaletteOpen: false,
-        status: current.storageMode === 'opfs' ? 'saving' : 'unsaved',
+        isPreviewOpen: false,
+        isGitOpen: false,
+        isTerminalOpen: true,
+        status: 'saving',
         previewVersion: current.previewVersion + 1,
         gitState: { initialized: false, branch: 'main', branches: [], changes: [], commits: [] },
       }))
-      if (state.storageMode === 'opfs') await opfsClient.replaceWorkspace({ files, folders: [] }, id)
+      await opfsClient.replaceWorkspace({ files, folders: [] }, id)
       return id
     },
     switchWorkspace: async (id) => {
@@ -73,19 +83,28 @@ export function createWorkspaceSlice(
       try {
         const result = await opfsClient.hydrate(starterFiles, id)
         const fileAnalyses = Object.fromEntries(result.files.map((file, index) => [file.id, result.analyses[index]]))
+        const session = readSession(id)
         set({
           files: result.files,
           folders: result.folders,
           fileAnalyses,
-          activeId: result.files[0]?.id ?? '',
+          activeId: restoredActiveFile(result.files, session.activeFileId),
+          isExplorerOpen: session.explorerOpen ?? false,
+          isPreviewOpen: session.previewOpen ?? false,
+          isGitOpen: session.gitOpen ?? false,
+          isTerminalOpen: session.terminalOpen ?? true,
           storageMode: result.storage,
           isHydrating: false,
           status: 'saved',
           previewVersion: get().previewVersion + 1,
           gitState: { initialized: false, branch: 'main', branches: [], changes: [], commits: [] },
         })
-      } catch {
-        set({ isHydrating: false })
+      } catch (error) {
+        // Roll the registry and activation back so they never point at content
+        // that failed to load; the previous files stay visible. Then rethrow.
+        writeWorkspaceRegistry({ workspaces: state.workspaces, activeId: state.activeWorkspaceId })
+        set({ activeWorkspaceId: state.activeWorkspaceId, isHydrating: false })
+        throw error
       }
     },
     renameWorkspace: (id, name) => {
@@ -101,9 +120,11 @@ export function createWorkspaceSlice(
       const remaining = state.workspaces.filter((item) => item.id !== id)
       // The IDE always needs at least one workspace; recreate a default one.
       if (!remaining.length) remaining.push({ id: defaultWorkspaceId, name: '', createdAt: Date.now() })
-      void opfsClient.clearWorkspace(id).catch(() => {
-        /* clearing storage is best-effort */
+      dropSession(id)
+      void opfsClient.clearWorkspace(id).catch((error) => {
+        console.error('Failed to clear workspace storage', error)
       })
+      dropSession(id)
       const wasActive = state.activeWorkspaceId === id
       const nextActiveId = wasActive ? remaining[0].id : state.activeWorkspaceId
       writeWorkspaceRegistry({ workspaces: remaining, activeId: nextActiveId })

@@ -26,7 +26,7 @@ function resetStore() {
     files: initialFiles.map((file) => ({ ...file })),
     folders: [],
     activeId: 'app',
-    storageMode: 'memory',
+    storageMode: 'opfs',
     status: 'ready',
     isExplorerOpen: true,
     isPaletteOpen: false,
@@ -35,7 +35,15 @@ function resetStore() {
     isHydrating: false,
     query: '',
     fileAnalyses: {},
-    editorSettings: { fontSize: 13, lineWrap: false },
+    editorSettings: {
+      fontSize: 13,
+      lineWrap: false,
+      tabSize: 2,
+      insertSpaces: true,
+      formatOnSave: false,
+      vimMode: false,
+      minimap: true,
+    },
     workspaces: [
       { id: 'default', name: '', createdAt: 1 },
       { id: 'ws-side', name: 'Side project', createdAt: 2 },
@@ -49,7 +57,13 @@ function resetStore() {
 describe('IDE workspace store', () => {
   beforeEach(() => {
     resetStore()
+    localStorage.removeItem('web-ide-session')
     vi.mocked(opfsClient.hydrate).mockReset()
+    vi.mocked(opfsClient.saveFile).mockReset().mockResolvedValue({ bytes: 0, lines: 0, isLarge: false })
+    vi.mocked(opfsClient.deleteFile).mockReset().mockResolvedValue(undefined)
+    vi.mocked(opfsClient.saveFolder).mockReset().mockResolvedValue(undefined)
+    vi.mocked(opfsClient.deleteFolder).mockReset().mockResolvedValue(undefined)
+    vi.mocked(opfsClient.replaceWorkspace).mockReset().mockResolvedValue([])
     vi.mocked(opfsClient.clearWorkspace).mockReset().mockResolvedValue(undefined)
   })
 
@@ -105,7 +119,7 @@ describe('IDE workspace store', () => {
     expect(useIdeStore.getState().files).toHaveLength(1)
   })
 
-  it('replaces and resets a workspace in memory mode', async () => {
+  it('replaces and resets a workspace', async () => {
     await useIdeStore.getState().replaceWorkspace({
       files: [{ id: 'imported', name: 'index.html', path: 'index.html', type: 'html', content: '<main />' }],
       folders: [{ id: 'assets', name: 'assets', path: 'assets' }],
@@ -115,6 +129,7 @@ describe('IDE workspace store', () => {
     await useIdeStore.getState().resetWorkspace()
     expect(useIdeStore.getState().files.map((file) => file.path)).toEqual([
       'src/App.tsx',
+      'src/main.tsx',
       'src/styles.css',
       'index.html',
       'package.json',
@@ -129,6 +144,8 @@ describe('IDE workspace store', () => {
     expect(useIdeStore.getState().editorSettings.fontSize).toBe(11)
     useIdeStore.getState().toggleEditorLineWrap()
     expect(useIdeStore.getState().editorSettings.lineWrap).toBe(true)
+    useIdeStore.getState().patchEditorSettings({ tabSize: 8, formatOnSave: true, insertSpaces: false })
+    expect(useIdeStore.getState().editorSettings).toMatchObject({ tabSize: 8, formatOnSave: true, insertSpaces: false })
   })
 
   it('creates a workspace with a fresh starter project and activates it', async () => {
@@ -138,13 +155,14 @@ describe('IDE workspace store', () => {
     expect(state.workspaces.map((item) => item.name)).toEqual(['', 'Side project', 'Experiment'])
     expect(state.files.map((file) => file.path)).toEqual([
       'src/App.tsx',
+      'src/main.tsx',
       'src/styles.css',
       'index.html',
       'package.json',
     ])
     expect(state.files.some((file) => file.id === 'app')).toBe(false)
     expect(state.gitState.initialized).toBe(false)
-    const saved = JSON.parse(localStorage.getItem('orbit-web-ide-workspaces') ?? '{}')
+    const saved = JSON.parse(localStorage.getItem('web-ide-workspaces') ?? '{}')
     expect(saved.activeId).toBe(id)
   })
 
@@ -163,7 +181,7 @@ describe('IDE workspace store', () => {
     expect(state.activeId).toBe('side-main')
     expect(state.isHydrating).toBe(false)
     expect(state.previewVersion).toBe(1)
-    expect(JSON.parse(localStorage.getItem('orbit-web-ide-workspaces') ?? '{}').activeId).toBe('ws-side')
+    expect(JSON.parse(localStorage.getItem('web-ide-workspaces') ?? '{}').activeId).toBe('ws-side')
   })
 
   it('rejects switching to an unknown workspace id', async () => {
@@ -207,7 +225,7 @@ describe('IDE workspace store', () => {
 
   it('recreates a default workspace when the last one is deleted', async () => {
     localStorage.setItem(
-      'orbit-web-ide-workspaces',
+      'web-ide-workspaces',
       JSON.stringify({ workspaces: [{ id: 'solo-ws', name: 'Only', createdAt: 3 }], activeId: 'solo-ws' }),
     )
     useIdeStore.setState({ workspaces: [{ id: 'solo-ws', name: 'Only', createdAt: 3 }], activeWorkspaceId: 'solo-ws' })
@@ -221,5 +239,81 @@ describe('IDE workspace store', () => {
     const state = useIdeStore.getState()
     expect(state.workspaces.map((item) => item.id)).toEqual(['default'])
     expect(state.activeWorkspaceId).toBe('default')
+  })
+
+  it('rolls back activation when switching to a workspace fails to hydrate', async () => {
+    vi.mocked(opfsClient.hydrate).mockRejectedValue(new Error('hydrate failed'))
+    await expect(useIdeStore.getState().switchWorkspace('ws-side')).rejects.toThrow('hydrate failed')
+    const state = useIdeStore.getState()
+    // Registry and activation point back at the previous workspace, whose
+    // files are still the ones on screen.
+    expect(state.activeWorkspaceId).toBe('default')
+    expect(state.isHydrating).toBe(false)
+    expect(state.files.map((file) => file.id)).toEqual(['app', 'json'])
+    expect(JSON.parse(localStorage.getItem('web-ide-workspaces') ?? '{}').activeId).toBe('default')
+  })
+
+  it('restores the per-workspace editor session on switch and hydrate', async () => {
+    localStorage.setItem(
+      'web-ide-session',
+      JSON.stringify({
+        'ws-side': { activeFileId: 'side-json', explorerOpen: true, terminalOpen: false },
+        default: { activeFileId: 'missing-file', previewOpen: true },
+      }),
+    )
+    vi.mocked(opfsClient.hydrate).mockImplementation(async (_starter, scope) =>
+      scope === 'ws-side'
+        ? {
+            files: [
+              { id: 'side-main', name: 'main.py', path: 'main.py', type: 'json' as never, content: 'print(1)' },
+              { id: 'side-json', name: 'data.json', path: 'data.json', type: 'json', content: '{}' },
+            ],
+            folders: [],
+            analyses: [
+              { bytes: 8, lines: 1, isLarge: false },
+              { bytes: 2, lines: 1, isLarge: false },
+            ],
+            storage: 'opfs',
+          }
+        : {
+            files: initialFiles.map((file) => ({ ...file })),
+            folders: [],
+            analyses: [],
+            storage: 'opfs',
+          },
+    )
+    await useIdeStore.getState().switchWorkspace('ws-side')
+    let state = useIdeStore.getState()
+    expect(state.activeId).toBe('side-json')
+    expect(state.isExplorerOpen).toBe(true)
+    expect(state.isTerminalOpen).toBe(false)
+
+    // Unknown ids fall back to the first file; unlisted flags keep defaults.
+    await useIdeStore.getState().switchWorkspace('default')
+    state = useIdeStore.getState()
+    expect(state.activeId).toBe('app')
+    expect(state.isPreviewOpen).toBe(true)
+    expect(state.isExplorerOpen).toBe(false)
+    expect(state.isTerminalOpen).toBe(true)
+  })
+
+  it('records the active file and panel visibility into the session', () => {
+    useIdeStore.getState().selectFile('json')
+    useIdeStore.getState().openPreview()
+    useIdeStore.getState().toggleTerminal()
+    const saved = JSON.parse(localStorage.getItem('web-ide-session') ?? '{}')
+    expect(saved.default).toMatchObject({ activeFileId: 'json', explorerOpen: false, previewOpen: true })
+  })
+
+  it('drops the editor session of a deleted workspace', async () => {
+    localStorage.setItem('web-ide-session', JSON.stringify({ 'ws-side': { explorerOpen: true } }))
+    vi.mocked(opfsClient.hydrate).mockResolvedValue({
+      files: initialFiles.map((file) => ({ ...file })),
+      folders: [],
+      analyses: [],
+      storage: 'opfs',
+    })
+    await useIdeStore.getState().deleteWorkspace('ws-side')
+    expect(JSON.parse(localStorage.getItem('web-ide-session') ?? '{}')['ws-side']).toBeUndefined()
   })
 })

@@ -23,6 +23,6 @@ type FullCreator = StateCreator<IdeStore, [], [], IdeStore>
 export const useIdeStore = create<IdeStore>()((set, get) => ({
   ...createDocumentSlice(set as Parameters<FullCreator>[0], get),
   ...createWorkspaceSlice(set as Parameters<FullCreator>[0], get),
-  ...createUiSlice(set as Parameters<FullCreator>[0]),
+  ...createUiSlice(set as Parameters<FullCreator>[0], get),
   ...createGitSlice(set as Parameters<FullCreator>[0], get),
 }))

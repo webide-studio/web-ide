@@ -83,6 +83,7 @@ export type UiSlice = {
   resetLayout: () => void
   setEditorFontSize: (fontSize: number) => void
   toggleEditorLineWrap: () => void
+  patchEditorSettings: (patch: Partial<EditorSettings>) => void
 }
 
 /** Git 域：浏览器端 Git 的状态与动作薄封装。 */

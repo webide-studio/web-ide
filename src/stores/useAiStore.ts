@@ -2,11 +2,13 @@ import { create } from 'zustand'
 import type { AiAgentMode, AiConversation, AiMessage, AiProvider, AiToolCall } from '../types/ai'
 import { runIdeAiAgent } from '../services/ideAiAgent'
 import type { AskUserPayload } from '../services/agent'
+import { loadSecrets, saveSecrets } from '../services/secretStore'
 import { useIdeStore } from './ide'
 
-const storageKey = 'orbit-web-ide-ai-providers'
-const sessionsStorageKey = 'orbit-web-ide-ai-sessions'
-const agentModeKey = 'orbit-web-ide-ai-agent-mode'
+const storageKey = 'web-ide-ai-providers'
+const keysStorageKey = 'web-ide-ai-keys'
+const sessionsStorageKey = 'web-ide-ai-sessions'
+const agentModeKey = 'web-ide-ai-agent-mode'
 const agentModes: AiAgentMode[] = ['safe', 'normal', 'yolo']
 const maxStoredConversations = 100
 const maxTitleLength = 42
@@ -25,6 +27,25 @@ function persist(providers: AiProvider[]) {
   } catch {
     /* configuration persistence is optional */
   }
+}
+export async function loadKeys(): Promise<Record<string, string>> {
+  const saved = await loadSecrets(keysStorageKey)
+  const keys: Record<string, string> = {}
+  for (const [id, key] of Object.entries(saved)) if (typeof key === 'string' && key) keys[id] = key
+  return keys
+}
+
+// Key persistence is asynchronous (WebCrypto + IndexedDB): hydrate whatever is
+// stored first, then serialize every write through the same promise chain so
+// call order is preserved and no write races the initial hydration.
+let keysQueue: Promise<unknown> = loadKeys()
+  .then((keys) => {
+    if (Object.keys(keys).length) useAiStore.setState({ keys })
+  })
+  .catch(() => {})
+
+function persistKeys(keys: Record<string, string>) {
+  keysQueue = keysQueue.then(() => saveSecrets(keysStorageKey, keys)).catch(() => {})
 }
 function loadAgentMode(): AiAgentMode {
   try {
@@ -128,10 +149,13 @@ type AiStore = {
   removeProvider: (id: string) => void
   selectProvider: (id: string) => void
   setAgentMode: (mode: AiAgentMode) => void
+  clearAllKeys: () => void
+  clearAllConversations: () => void
   newConversation: () => string
   selectConversation: (id: string) => void
   renameConversation: (id: string, title: string) => void
   deleteConversation: (id: string) => void
+  purgeWorkspace: (workspaceId: string) => void
   clearMessages: () => void
   send: (content: string) => Promise<void>
   cancel: () => void
@@ -152,11 +176,13 @@ export const useAiStore = create<AiStore>((set, get) => ({
   upsertProvider: (provider, apiKey) =>
     set((state) => {
       const providers = [...state.providers.filter((item) => item.id !== provider.id), provider]
+      const keys = apiKey === undefined ? state.keys : { ...state.keys, [provider.id]: apiKey }
       persist(providers)
+      persistKeys(keys)
       return {
         providers,
         activeProviderId: provider.id,
-        keys: apiKey === undefined ? state.keys : { ...state.keys, [provider.id]: apiKey },
+        keys,
       }
     }),
   removeProvider: (id) =>
@@ -165,6 +191,7 @@ export const useAiStore = create<AiStore>((set, get) => ({
       persist(providers)
       const keys = { ...state.keys }
       delete keys[id]
+      persistKeys(keys)
       return {
         providers,
         keys,
@@ -175,6 +202,14 @@ export const useAiStore = create<AiStore>((set, get) => ({
   setAgentMode: (mode) => {
     persistAgentMode(mode)
     set({ agentMode: mode })
+  },
+  clearAllKeys: () => {
+    persistKeys({})
+    set({ keys: {} })
+  },
+  clearAllConversations: () => {
+    persistSessions([], {})
+    set({ conversations: [], activeByWorkspace: {} })
   },
   // Conversations are grouped per workspace; each group may hold many sessions.
   newConversation: () => {
@@ -224,6 +259,20 @@ export const useAiStore = create<AiStore>((set, get) => ({
         if (remaining.length) activeByWorkspace[removed.workspaceId] = remaining[0].id
         else delete activeByWorkspace[removed.workspaceId]
       }
+      return { conversations, activeByWorkspace }
+    })
+    persistSessions(get().conversations, get().activeByWorkspace)
+  },
+  // Called when a workspace is deleted so its conversation group does not linger.
+  purgeWorkspace: (workspaceId) => {
+    const state = get()
+    if (!state.conversations.some((item) => item.workspaceId === workspaceId)) {
+      if (!(workspaceId in state.activeByWorkspace)) return
+    }
+    set((current) => {
+      const conversations = current.conversations.filter((item) => item.workspaceId !== workspaceId)
+      const activeByWorkspace = { ...current.activeByWorkspace }
+      delete activeByWorkspace[workspaceId]
       return { conversations, activeByWorkspace }
     })
     persistSessions(get().conversations, get().activeByWorkspace)
