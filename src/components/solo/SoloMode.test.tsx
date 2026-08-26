@@ -67,13 +67,13 @@ describe("SOLO mode", () => {
     useIdeStore.setState({ workspaces: [{ id: "default", name: "", createdAt: 1 }], activeWorkspaceId: "default" });
   });
 
-  it("sends a message and provides an IDE escape hatch", async () => {
+  it("sends a message and switches to IDE from the shared mode control", async () => {
     const user = userEvent.setup();
     const { props } = renderSolo();
     await user.type(screen.getByLabelText("AI message"), "Help me plan");
     await user.keyboard("{Enter}");
     expect(send).toHaveBeenCalledWith("Help me plan");
-    await user.click(screen.getByRole("button", { name: "Open IDE" }));
+    await user.click(screen.getByRole("button", { name: "IDE" }));
     expect(props.onSwitchToIde).toHaveBeenCalled();
   });
 

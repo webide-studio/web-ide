@@ -1,4 +1,12 @@
-import { lazy, Suspense, useEffect, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { ClipboardText, Command as CommandIcon, Copy, GearSix, Scissors, SquaresFour } from "@phosphor-icons/react";
 import { ActivityRail, Topbar } from "./components/ide/IdeChrome";
@@ -38,8 +46,10 @@ export default function App() {
   const [isAiOpen, setAiOpen] = useState(false);
   const [isSettingsOpen, setSettingsOpen] = useState(false);
   const [appMode, setAppMode] = useState<AppMode>(loadAppMode);
+  const [modeTransition, setModeTransition] = useState<"idle" | "leaving" | "entering">("idle");
   const [isFileDragging, setFileDragging] = useState(false);
   const [assetsReady, setAssetsReady] = useState(!shouldShowGate());
+  const modeTransitionTimer = useRef<number | undefined>(undefined);
   const {
     files,
     folders,
@@ -95,6 +105,13 @@ export default function App() {
   useEffect(() => {
     void hydrateWorkspace();
   }, [hydrateWorkspace]);
+
+  useEffect(
+    () => () => {
+      if (modeTransitionTimer.current !== undefined) window.clearTimeout(modeTransitionTimer.current);
+    },
+    [],
+  );
 
   const openSettings = (section?: SettingsSection) => {
     if (section) useSettingsStore.getState().setSection(section);
@@ -190,8 +207,20 @@ export default function App() {
       if (editable && !editable.disabled && !editable.readOnly) {
         const hasSelection = editable.selectionStart !== editable.selectionEnd;
         showContextMenu(event.clientX, event.clientY, [
-          { label: t("context.cut"), icon: Scissors, shortcut: "Ctrl+X", disabled: !hasSelection, onSelect: () => document.execCommand("cut") },
-          { label: t("context.copy"), icon: Copy, shortcut: "Ctrl+C", disabled: !hasSelection, onSelect: () => document.execCommand("copy") },
+          {
+            label: t("context.cut"),
+            icon: Scissors,
+            shortcut: "Ctrl+X",
+            disabled: !hasSelection,
+            onSelect: () => document.execCommand("cut"),
+          },
+          {
+            label: t("context.copy"),
+            icon: Copy,
+            shortcut: "Ctrl+C",
+            disabled: !hasSelection,
+            onSelect: () => document.execCommand("copy"),
+          },
           {
             label: t("context.paste"),
             icon: ClipboardText,
@@ -220,9 +249,15 @@ export default function App() {
   }, [appMode, openPalette, t]);
 
   const switchMode = (mode: AppMode) => {
-    setAppMode(mode);
-    saveAppMode(mode);
-    if (mode === "solo") setAiOpen(false);
+    if (mode === appMode || modeTransition !== "idle") return;
+    setModeTransition("leaving");
+    modeTransitionTimer.current = window.setTimeout(() => {
+      setAppMode(mode);
+      saveAppMode(mode);
+      if (mode === "solo") setAiOpen(false);
+      setModeTransition("entering");
+      modeTransitionTimer.current = window.setTimeout(() => setModeTransition("idle"), 280);
+    }, 130);
   };
 
   // First visit gates the whole app behind the precache download screen.
@@ -232,7 +267,11 @@ export default function App() {
     return (
       <>
         <Suspense fallback={<div className={`min-h-dvh ${panelFallback}`}>{t("solo.loading")}</div>}>
-          <SoloMode onSwitchToIde={() => switchMode("ide")} onOpenSettings={() => openSettings("ai")} />
+          <SoloMode
+            modeTransition={modeTransition}
+            onSwitchToIde={() => switchMode("ide")}
+            onOpenSettings={() => openSettings("ai")}
+          />
         </Suspense>
         {isAiOpen && (
           <Suspense
@@ -288,7 +327,7 @@ export default function App() {
 
   return (
     <div
-      className="app-shell relative grid h-dvh min-h-0 grid-cols-[52px_var(--explorer-width)_minmax(360px,1fr)_var(--preview-width)] grid-rows-[54px_minmax(0,1fr)_24px] overflow-hidden max-[1080px]:grid-cols-[52px_220px_minmax(0,1fr)] max-[760px]:grid-cols-1 max-[760px]:grid-rows-[52px_minmax(0,1fr)_24px]"
+      className={`app-shell app-mode-stage is-${modeTransition} relative grid h-dvh min-h-0 grid-cols-[52px_var(--explorer-width)_minmax(360px,1fr)_var(--preview-width)] grid-rows-[54px_minmax(0,1fr)_24px] overflow-hidden max-[1080px]:grid-cols-[52px_220px_minmax(0,1fr)] max-[760px]:grid-cols-1 max-[760px]:grid-rows-[52px_minmax(0,1fr)_24px]`}
       style={layoutStyle}
     >
       <Topbar

@@ -5,6 +5,7 @@ import { ConversationBar } from "../ConversationBar";
 import { MarkdownMessage } from "../MarkdownMessage";
 import { ThinkingBlock } from "../ThinkingBlock";
 import { AgentQuestionCard } from "../AgentQuestionCard";
+import { ModeSwitcher } from "../ModeSwitcher";
 import { SelectMenu } from "../ide/SelectMenu";
 import { useAiStore } from "../../stores/useAiStore";
 import { useIdeStore } from "../../stores/ide";
@@ -14,13 +15,17 @@ const agentModes: AiAgentMode[] = ["safe", "normal", "yolo"];
 // Stable empty reference keeps the scroll effect dependency well-behaved.
 const EMPTY_MESSAGES: AiMessage[] = [];
 
-type SoloModeProps = { onSwitchToIde: () => void; onOpenSettings: () => void };
+type SoloModeProps = {
+  onSwitchToIde: () => void;
+  onOpenSettings: () => void;
+  modeTransition?: "idle" | "leaving" | "entering";
+};
 
 async function copyText(value: string) {
   if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value);
 }
 
-export function SoloMode({ onSwitchToIde, onOpenSettings }: SoloModeProps) {
+export function SoloMode({ onSwitchToIde, onOpenSettings, modeTransition = "idle" }: SoloModeProps) {
   const { t, i18n } = useTranslation();
   const workspaceId = useIdeStore((state) => state.activeWorkspaceId);
   const {
@@ -86,7 +91,9 @@ export function SoloMode({ onSwitchToIde, onOpenSettings }: SoloModeProps) {
   const suggestions = ["plan", "explain", "review"] as const;
 
   return (
-    <main className="solo-shell relative flex min-h-dvh flex-col overflow-hidden bg-canvas text-ink">
+    <main
+      className={`solo-shell app-mode-stage is-${modeTransition} relative flex min-h-dvh flex-col overflow-hidden bg-canvas text-ink`}
+    >
       <header className="relative z-10 flex h-[62px] shrink-0 items-center gap-3 border-b border-line bg-panel px-4 sm:px-6">
         <div className="flex items-center gap-2 font-bold tracking-[-.05em]">
           <span
@@ -100,18 +107,10 @@ export function SoloMode({ onSwitchToIde, onOpenSettings }: SoloModeProps) {
             {t("solo.badge")}
           </span>
         </div>
-        <div className="ui-surface mx-auto hidden rounded-lg p-0.5 text-[10px] sm:flex">
-          <button className="ui-control border-0 px-2.5 py-1 text-dim hover:border-0" onClick={onSwitchToIde}>
-            {t("modes.ide")}
-          </button>
-          <button className="ui-button-primary px-2.5 py-1" aria-pressed>
-            {t("modes.solo")}
-          </button>
+        <div className="ml-auto">
+          <ModeSwitcher mode="solo" onSwitch={(next) => next === "ide" && onSwitchToIde()} />
         </div>
-        <div className="ml-auto flex items-center gap-1.5">
-          <button className="ui-control px-2 py-1 text-[10px] text-dim" onClick={onSwitchToIde}>
-            {t("solo.backToIde")}
-          </button>
+        <div className="flex items-center gap-1.5">
           <button
             className="ui-control grid size-8 place-items-center text-dim"
             onClick={onOpenSettings}
