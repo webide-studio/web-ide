@@ -183,7 +183,7 @@ export function XtermTerminal({
     if (!host.current) return;
     const terminal = new Terminal({
       cursorBlink: true,
-      fontFamily: '"DM Mono", "SFMono-Regular", Consolas, monospace',
+      fontFamily: '"JetBrains Mono Variable", "SFMono-Regular", Consolas, monospace',
       fontSize: 11,
       lineHeight: 1.35,
       scrollback: 3_000,
@@ -205,7 +205,7 @@ export function XtermTerminal({
           ? "\x1b[38;5;214m●\x1b[0m"
           : "\x1b[38;5;78m●\x1b[0m";
       terminal.write(
-        `\x1b[38;5;75morbit\x1b[0m [${mode}] \x1b[38;5;78m/web-ide${cwd === "/" ? "" : cwd}\x1b[0m ${dirty} $ `,
+        `\x1b[38;5;75mweb-ide\x1b[0m [${mode}] \x1b[38;5;78m/web-ide${cwd === "/" ? "" : cwd}\x1b[0m ${dirty} $ `,
       );
     };
     const writeOutput = (output: string) => terminal.write(output.replace(/\r?\n/g, "\r\n"));

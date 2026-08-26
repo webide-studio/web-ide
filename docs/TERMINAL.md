@@ -2,7 +2,7 @@
 
 ## 定位与安全边界
 
-Orbit 的终端是一个在 Web Worker 中运行的、面向工作区文件的命令解释器。它通过 xterm.js 呈现交互，但**不是**系统终端，也不是 Node.js、Bash、PowerShell、Docker 或包管理器。
+Web IDE 的终端是一个在 Web Worker 中运行的、面向工作区文件的命令解释器。它通过 xterm.js 呈现交互，但**不是**系统终端，也不是 Node.js、Bash、PowerShell、Docker 或包管理器。
 
 它不能访问宿主机文件、进程、网络、环境变量、剪贴板权限或浏览器以外的 Origin。命令只读取或更新内存中的工作区快照，结果再交由 Zustand/OPFS 持久化。
 

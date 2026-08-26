@@ -93,7 +93,7 @@ describe('AI client adapters', () => {
     await expect(discoverAiModels({ ...provider('gemini'), model: '' }, 'key')).resolves.toEqual(['gemini-test'])
   })
   it('runs an OpenAI-compatible streaming tool loop and returns the final response', async () => {
-    const executeTool = vi.fn().mockResolvedValue({ ok: true, data: { content: 'Orbit' } })
+    const executeTool = vi.fn().mockResolvedValue({ ok: true, data: { content: 'Web IDE' } })
     streamedFetch(
       sse(
         {

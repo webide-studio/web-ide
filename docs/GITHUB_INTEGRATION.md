@@ -1,6 +1,6 @@
 # GitHub 集成路线
 
-Orbit 的本地工作区和浏览器端 Git 始终可以离线使用。GitHub 集成将把它扩展为交付闭环，而不仅是 Pull Request 客户端。
+Web IDE 的本地工作区和浏览器端 Git 始终可以离线使用。GitHub 集成将把它扩展为交付闭环，而不仅是 Pull Request 客户端。
 
 ## 当前可用
 

@@ -2,7 +2,7 @@
 
 ## Direction
 
-Orbit now uses a compact graphite workbench system. Signal blue is the single action accent; green, amber, and red are reserved for semantic state.
+Web IDE uses a compact graphite workbench system. Signal blue is the single action accent; green, amber, and red are reserved for semantic state.
 
 ## Delivered changes
 

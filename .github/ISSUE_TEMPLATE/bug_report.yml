@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a reproducible defect in Orbit Web IDE.
+description: Report a reproducible defect in Web IDE.
 title: "bug: "
 labels: [bug]
 body:

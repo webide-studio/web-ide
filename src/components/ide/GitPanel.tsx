@@ -4,7 +4,7 @@ import { ArrowsClockwise, X } from "@phosphor-icons/react";
 import { useIdeStore } from "../../stores/ide";
 import { GitHubActions } from "./GitHubActions";
 
-const authorStorageKey = "orbit-web-ide-git-author";
+const authorStorageKey = "web-ide-git-author";
 
 export function GitPanel() {
   const { t } = useTranslation();

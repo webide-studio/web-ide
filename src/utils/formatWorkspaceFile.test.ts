@@ -3,9 +3,11 @@ import { formatWorkspaceFile } from './formatWorkspaceFile'
 
 describe('workspace formatting', () => {
   it('formats supported documents with Prettier loaded on demand', async () => {
-    await expect(formatWorkspaceFile('package.json', '{"name":"orbit","scripts":{"test":"vitest"}}')).resolves.toEqual({
+    await expect(
+      formatWorkspaceFile('package.json', '{"name":"web-ide","scripts":{"test":"vitest"}}'),
+    ).resolves.toEqual({
       ok: true,
-      content: '{ "name": "orbit", "scripts": { "test": "vitest" } }\n',
+      content: '{ "name": "web-ide", "scripts": { "test": "vitest" } }\n',
     })
   })
 

@@ -329,12 +329,20 @@ export function Explorer({
   });
   const openFileMenu = (file: WorkspaceFile, x: number, y: number) =>
     showContextMenu(x, y, [
-      { label: t("fileManager.renameTitle"), icon: PencilSimple, onSelect: () => setDialog({ kind: "renameFile", file }) },
+      {
+        label: t("fileManager.renameTitle"),
+        icon: PencilSimple,
+        onSelect: () => setDialog({ kind: "renameFile", file }),
+      },
       { label: t("delete"), icon: Trash, danger: true, onSelect: () => setDialog({ kind: "deleteFile", file }) },
     ]);
   const openFolderMenu = (folder: WorkspaceFolder, x: number, y: number) =>
     showContextMenu(x, y, [
-      { label: t("fileManager.renameTitle"), icon: PencilSimple, onSelect: () => setDialog({ kind: "renameFolder", folder }) },
+      {
+        label: t("fileManager.renameTitle"),
+        icon: PencilSimple,
+        onSelect: () => setDialog({ kind: "renameFolder", folder }),
+      },
       { label: t("delete"), icon: Trash, danger: true, onSelect: () => setDialog({ kind: "deleteFolder", folder }) },
     ]);
   const tree = useMemo(() => {
@@ -429,7 +437,7 @@ export function Explorer({
     setFeedback(null);
     try {
       const { downloadBlob, exportWorkspaceArchive } = await import("../../utils/workspaceArchive");
-      downloadBlob(await exportWorkspaceArchive({ files, folders }), "orbit-workspace.zip");
+      downloadBlob(await exportWorkspaceArchive({ files, folders }), "web-ide-workspace.zip");
       setFeedback(t("fileManager.workspace.exported"));
     } catch {
       setFeedback(t("fileManager.workspace.importError"));
@@ -583,7 +591,11 @@ export function Explorer({
             event.preventDefault();
             showContextMenu(event.clientX, event.clientY, [
               { label: t("newFile"), icon: FilePlus, onSelect: () => setDialog({ kind: "createFile" }) },
-              { label: t("fileManager.createFolder"), icon: FolderPlus, onSelect: () => setDialog({ kind: "createFolder" }) },
+              {
+                label: t("fileManager.createFolder"),
+                icon: FolderPlus,
+                onSelect: () => setDialog({ kind: "createFolder" }),
+              },
             ]);
           }}
           {...treeLongPress}

@@ -16,8 +16,8 @@ function context(seed: WorkspaceSnapshot): AgentToolContext & { current: () => W
 }
 const seed: WorkspaceSnapshot = {
   files: [
-    { id: 'a', name: 'App.tsx', path: 'src/App.tsx', type: 'tsx', content: 'export const name = "Orbit"\n' },
-    { id: 'readme', name: 'README.md', path: 'README.md', type: 'json', content: 'hello orbit\n' },
+    { id: 'a', name: 'App.tsx', path: 'src/App.tsx', type: 'tsx', content: 'export const name = "Web IDE"\n' },
+    { id: 'readme', name: 'README.md', path: 'README.md', type: 'json', content: 'hello web ide\n' },
   ],
   folders: [{ id: 'src', name: 'src', path: 'src' }],
 }
@@ -31,11 +31,11 @@ describe('agent workspace tools', () => {
     })
     await expect(
       executeAgentWorkspaceTool(tools, 'workspace_read_file', { path: 'src/App.tsx', end_line: 1 }),
-    ).resolves.toMatchObject({ ok: true, data: { content: 'export const name = "Orbit"', totalLines: 2 } })
+    ).resolves.toMatchObject({ ok: true, data: { content: 'export const name = "Web IDE"', totalLines: 2 } })
   })
   it('searches text and excludes unsafe paths', async () => {
     const tools = context(seed)
-    await expect(executeAgentWorkspaceTool(tools, 'workspace_search', { query: 'orbit' })).resolves.toMatchObject({
+    await expect(executeAgentWorkspaceTool(tools, 'workspace_search', { query: 'web ide' })).resolves.toMatchObject({
       ok: true,
       data: { results: [expect.objectContaining({ path: 'README.md', line: 1 })] },
     })
@@ -50,7 +50,7 @@ describe('agent workspace tools', () => {
     ).resolves.toMatchObject({ ok: false, error: { code: 'precondition_failed' } })
     await executeAgentWorkspaceTool(tools, 'workspace_edit_file', {
       path: 'src/App.tsx',
-      old_text: 'Orbit',
+      old_text: 'Web IDE',
       new_text: 'WebIDE',
     })
     expect(tools.current().files[0].content).toContain('WebIDE')

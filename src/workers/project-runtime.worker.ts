@@ -9,7 +9,7 @@ let initialized: Promise<void> | null = null
 
 const reactInternalRuntime = `
 let root = null;
-export const Fragment = Symbol.for('orbit.fragment');
+export const Fragment = Symbol.for('ide.fragment');
 export const jsx = (type, props, key) => ({ type, props: { ...(props || {}), ...(key === undefined ? {} : { key }) } });
 export const jsxs = jsx;
 export const jsxDEV = jsx;
@@ -40,17 +40,17 @@ export const useCallback = (callback, dependencies) => useMemo(() => callback, d
 export const createElement = (type, props, ...children) => jsx(type, { ...(props || {}), ...(children.length ? { children: children.length === 1 ? children[0] : children } : {}) });
 const React = { Fragment, createElement, useState, useEffect, useMemo, useCallback };
 export default React;
-export const __orbitRender = (container, element) => { if (!root || root.container !== container) root = { container, element, hooks: [], effects: [], cursor: 0 }; else root.element = element; rerender(); };
+export const __ideRender = (container, element) => { if (!root || root.container !== container) root = { container, element, hooks: [], effects: [], cursor: 0 }; else root.element = element; rerender(); };
 `
 
 const reactRuntime = `
-export { Fragment, jsx, jsxs, jsxDEV, createElement, useState, useEffect, useMemo, useCallback } from 'orbit:react-internal';
-export { default } from 'orbit:react-internal';
+export { Fragment, jsx, jsxs, jsxDEV, createElement, useState, useEffect, useMemo, useCallback } from 'ide:react-internal';
+export { default } from 'ide:react-internal';
 `
 
 const reactDomRuntime = `
-import { __orbitRender } from 'orbit:react-internal';
-export const createRoot = (container) => ({ render: (element) => __orbitRender(container, element) });
+import { __ideRender } from 'ide:react-internal';
+export const createRoot = (container) => ({ render: (element) => __ideRender(container, element) });
 `
 
 function normalizePath(path: string) {
@@ -98,10 +98,10 @@ async function build(files: WorkspaceFile[], htmlEntryPath?: string): Promise<Ru
   await ensureEsbuild()
   try {
     const result = await esbuild.build({
-      stdin: { contents: `import ${JSON.stringify(`/${entryPath}`)}`, sourcefile: 'orbit-entry.ts', resolveDir: '/' },
+      stdin: { contents: `import ${JSON.stringify(`/${entryPath}`)}`, sourcefile: 'ide-entry.ts', resolveDir: '/' },
       bundle: true,
       write: false,
-      outfile: 'orbit-runtime.js',
+      outfile: 'ide-runtime.js',
       format: 'iife',
       platform: 'browser',
       target: ['es2020'],
@@ -112,11 +112,11 @@ async function build(files: WorkspaceFile[], htmlEntryPath?: string): Promise<Ru
           name: 'workspace-files',
           setup(plugin) {
             plugin.onResolve({ filter: /.*/ }, (args) => {
-              if (args.path === 'orbit:react-internal') return { path: 'react-internal', namespace: 'orbit-runtime' }
-              if (args.path === 'react') return { path: 'react', namespace: 'orbit-runtime' }
-              if (args.path === 'react-dom/client') return { path: 'react-dom-client', namespace: 'orbit-runtime' }
+              if (args.path === 'ide:react-internal') return { path: 'react-internal', namespace: 'ide-runtime' }
+              if (args.path === 'react') return { path: 'react', namespace: 'ide-runtime' }
+              if (args.path === 'react-dom/client') return { path: 'react-dom-client', namespace: 'ide-runtime' }
               if (args.path === 'react/jsx-runtime' || args.path === 'react/jsx-dev-runtime')
-                return { path: 'react', namespace: 'orbit-runtime' }
+                return { path: 'react', namespace: 'ide-runtime' }
               if (!args.path.startsWith('.') && !args.path.startsWith('/'))
                 return { errors: [{ text: `Unsupported package import: ${args.path}` }] }
               const request = args.path.startsWith('/')
@@ -128,7 +128,7 @@ async function build(files: WorkspaceFile[], htmlEntryPath?: string): Promise<Ru
                 ? { path: resolved, namespace: isBinaryAsset(file!) ? 'asset' : 'workspace' }
                 : { errors: [{ text: `Workspace module not found: ${args.path}` }] }
             })
-            plugin.onLoad({ filter: /.*/, namespace: 'orbit-runtime' }, (args) => ({
+            plugin.onLoad({ filter: /.*/, namespace: 'ide-runtime' }, (args) => ({
               contents:
                 args.path === 'react-dom-client'
                   ? reactDomRuntime

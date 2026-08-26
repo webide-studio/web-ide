@@ -25,7 +25,7 @@ describe('workspace preview builder', () => {
     expect(preview.document).toContain('.ready { color: green; }')
     expect(preview.document).toContain('body { margin: 0; }')
     expect(preview.document).toContain('console.log("ready")')
-    expect(preview.document).toContain('orbit-preview')
+    expect(preview.document).toContain('ide-preview')
     expect(preview.document).not.toContain('src="scripts/app.js"')
   })
 
@@ -128,7 +128,7 @@ describe('workspace preview builder', () => {
     )
     expect(preview.document).toContain('Demo entry')
     expect(preview.document).not.toContain('<main>Default</main>')
-    expect(preview.document).toContain('orbit-preview-control')
-    expect(preview.document).toContain('data-orbit-inspected')
+    expect(preview.document).toContain('ide-preview-control')
+    expect(preview.document).toContain('data-ide-inspected')
   })
 })

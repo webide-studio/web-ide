@@ -95,7 +95,7 @@ export function SoloMode({ onSwitchToIde, onOpenSettings }: SoloModeProps) {
           >
             <Command size={18} weight="bold" />
           </span>
-          <span>orbit</span>
+          <span>web-ide</span>
           <span className="rounded border border-accent/35 bg-accent/10 px-1.5 py-0.5 font-mono text-[9px] tracking-[.12em] text-accent-bright">
             {t("solo.badge")}
           </span>

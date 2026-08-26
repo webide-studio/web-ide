@@ -146,7 +146,7 @@ describe("Explorer integration", () => {
     const { props } = renderExplorer();
     await user.click(screen.getByLabelText("Export ZIP"));
     await waitFor(() => expect(archiveMocks.exportWorkspaceArchive).toHaveBeenCalledWith({ files, folders }));
-    expect(archiveMocks.downloadBlob).toHaveBeenCalledWith(expect.any(Blob), "orbit-workspace.zip");
+    expect(archiveMocks.downloadBlob).toHaveBeenCalledWith(expect.any(Blob), "web-ide-workspace.zip");
     expect(screen.getByText("Workspace archive downloaded.")).toBeInTheDocument();
     await user.click(screen.getByLabelText("Download file"));
     expect(archiveMocks.downloadBlob).toHaveBeenLastCalledWith(expect.any(Blob), "App.tsx");

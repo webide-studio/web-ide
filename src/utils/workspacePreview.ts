@@ -22,21 +22,21 @@ function resolvePath(input: string, from: string) {
 }
 
 function previewBridge() {
-  return `<script data-orbit-preview-bridge>
-const orbitPreviewSend = (type, payload) => parent.postMessage({ source: 'orbit-preview', type, payload }, '*');
-const orbitPreviewFormat = (value) => { try { return typeof value === 'string' ? value : JSON.stringify(value); } catch { return String(value); } };
-['log', 'info', 'warn', 'error'].forEach((level) => { const original = console[level]; console[level] = (...args) => { orbitPreviewSend('console', { level, message: args.map(orbitPreviewFormat).join(' ') }); original.apply(console, args); }; });
-addEventListener('error', (event) => orbitPreviewSend('runtime-error', { message: event.message, line: event.lineno, column: event.colno }));
-addEventListener('unhandledrejection', (event) => orbitPreviewSend('runtime-error', { message: String(event.reason) }));
-let orbitInspecting = false;
-let orbitInspected = null;
-const orbitSelector = (element) => element.id ? '#' + element.id : element.tagName.toLowerCase() + (element.classList.length ? '.' + [...element.classList].slice(0, 2).join('.') : '');
-const orbitInspectStyle = document.createElement('style');
-orbitInspectStyle.textContent = '[data-orbit-inspected] { outline: 2px solid #8a6cff !important; outline-offset: 2px; cursor: crosshair !important; }';
-document.head.append(orbitInspectStyle);
-addEventListener('message', (event) => { if (event.source === parent && event.data?.source === 'orbit-preview-control' && event.data.type === 'inspect') { orbitInspecting = Boolean(event.data.enabled); if (!orbitInspecting && orbitInspected) { orbitInspected.removeAttribute('data-orbit-inspected'); orbitInspected = null; } } });
-document.addEventListener('pointerover', (event) => { if (!orbitInspecting || !(event.target instanceof Element)) return; if (orbitInspected) orbitInspected.removeAttribute('data-orbit-inspected'); orbitInspected = event.target; orbitInspected.setAttribute('data-orbit-inspected', ''); }, true);
-document.addEventListener('click', (event) => { if (!orbitInspecting || !(event.target instanceof Element)) return; event.preventDefault(); event.stopImmediatePropagation(); const target = event.target; const box = target.getBoundingClientRect(); orbitPreviewSend('inspect', { selector: orbitSelector(target), tag: target.tagName.toLowerCase(), id: target.id, classes: [...target.classList].join(' '), text: (target.textContent || '').trim().slice(0, 140), width: Math.round(box.width), height: Math.round(box.height) }); }, true);
+  return `<script data-ide-preview-bridge>
+const idePreviewSend = (type, payload) => parent.postMessage({ source: 'ide-preview', type, payload }, '*');
+const idePreviewFormat = (value) => { try { return typeof value === 'string' ? value : JSON.stringify(value); } catch { return String(value); } };
+['log', 'info', 'warn', 'error'].forEach((level) => { const original = console[level]; console[level] = (...args) => { idePreviewSend('console', { level, message: args.map(idePreviewFormat).join(' ') }); original.apply(console, args); }; });
+addEventListener('error', (event) => idePreviewSend('runtime-error', { message: event.message, line: event.lineno, column: event.colno }));
+addEventListener('unhandledrejection', (event) => idePreviewSend('runtime-error', { message: String(event.reason) }));
+let ideInspecting = false;
+let ideInspected = null;
+const ideSelector = (element) => element.id ? '#' + element.id : element.tagName.toLowerCase() + (element.classList.length ? '.' + [...element.classList].slice(0, 2).join('.') : '');
+const ideInspectStyle = document.createElement('style');
+ideInspectStyle.textContent = '[data-ide-inspected] { outline: 2px solid #8a6cff !important; outline-offset: 2px; cursor: crosshair !important; }';
+document.head.append(ideInspectStyle);
+addEventListener('message', (event) => { if (event.source === parent && event.data?.source === 'ide-preview-control' && event.data.type === 'inspect') { ideInspecting = Boolean(event.data.enabled); if (!ideInspecting && ideInspected) { ideInspected.removeAttribute('data-ide-inspected'); ideInspected = null; } } });
+document.addEventListener('pointerover', (event) => { if (!ideInspecting || !(event.target instanceof Element)) return; if (ideInspected) ideInspected.removeAttribute('data-ide-inspected'); ideInspected = event.target; ideInspected.setAttribute('data-ide-inspected', ''); }, true);
+document.addEventListener('click', (event) => { if (!ideInspecting || !(event.target instanceof Element)) return; event.preventDefault(); event.stopImmediatePropagation(); const target = event.target; const box = target.getBoundingClientRect(); idePreviewSend('inspect', { selector: ideSelector(target), tag: target.tagName.toLowerCase(), id: target.id, classes: [...target.classList].join(' '), text: (target.textContent || '').trim().slice(0, 140), width: Math.round(box.width), height: Math.round(box.height) }); }, true);
 document.addEventListener('contextmenu', (event) => { if (!event.defaultPrevented) event.preventDefault(); });
 </script>`
 }
@@ -74,7 +74,7 @@ export function buildWorkspacePreview(
     }
     diagnostics.push({ level: 'warning', code: 'noHtml' })
     return {
-      document: `<!doctype html><html><body><main data-orbit-empty-preview></main>${previewBridge()}</body></html>`,
+      document: `<!doctype html><html><body><main data-ide-empty-preview></main>${previewBridge()}</body></html>`,
       diagnostics,
     }
   }
@@ -115,7 +115,7 @@ export function buildWorkspacePreview(
     }
     if (runtime?.javascript && runtime.entryPath === path) {
       script.removeAttribute('src')
-      script.setAttribute('data-orbit-runtime', 'true')
+      script.setAttribute('data-ide-runtime', 'true')
       script.textContent = runtime.javascript
       return
     }
@@ -144,15 +144,15 @@ export function buildWorkspacePreview(
         element.removeAttribute(attribute)
       }
     })
-  if (runtime?.javascript && !document.querySelector('script[data-orbit-runtime]')) {
+  if (runtime?.javascript && !document.querySelector('script[data-ide-runtime]')) {
     const script = document.createElement('script')
-    script.dataset.orbitRuntime = 'true'
+    script.dataset.ideRuntime = 'true'
     script.textContent = runtime.javascript
     document.body.append(script)
   }
   if (runtime?.css) {
     const style = document.createElement('style')
-    style.dataset.orbitRuntime = 'true'
+    style.dataset.ideRuntime = 'true'
     style.textContent = runtime.css
     document.head.append(style)
   }

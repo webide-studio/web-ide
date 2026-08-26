@@ -1,10 +1,10 @@
-# Orbit Web IDE
+# Web IDE
 
 > 一个本地优先、可离线使用的浏览器端 Web IDE。基于 React、TypeScript、CodeMirror 6、xterm.js、Web Worker 与 OPFS 构建。
 
 [English overview](#english-overview) · [快速开始](#快速开始) · [架构](#架构) · [贡献](#贡献)
 
-Orbit Web IDE 将编辑器、文件工作区、浏览器沙盒终端与 PWA 能力组合在一个响应式界面中。项目不会访问宿主机文件系统或执行宿主机命令；工作区数据仅保存在当前浏览器的站点存储空间内。
+Web IDE 将编辑器、文件工作区、浏览器沙盒终端与 PWA 能力组合在一个响应式界面中。项目不会访问宿主机文件系统或执行宿主机命令；工作区数据仅保存在当前浏览器的站点存储空间内。
 
 ## 功能
 
@@ -221,7 +221,7 @@ npm run build
 
 ## 安全与隐私
 
-Orbit Web IDE 的设计目标是浏览器本地运行：应用不自带后端、账户系统、遥测或远程代码执行能力。PWA 会缓存应用资源，字体请求可能被缓存；工作区内容保持在当前站点的浏览器存储中。安全问题请遵循 [SECURITY.md](SECURITY.md) 的私下报告流程。
+Web IDE 的设计目标是浏览器本地运行：应用不自带后端、账户系统、遥测或远程代码执行能力。PWA 会缓存应用资源，字体请求可能被缓存；工作区内容保持在当前站点的浏览器存储中。安全问题请遵循 [SECURITY.md](SECURITY.md) 的私下报告流程。
 
 一般咨询与社区联系请发送至 [contact@webide.site](mailto:contact@webide.site)。
 
@@ -233,6 +233,6 @@ Orbit Web IDE 的设计目标是浏览器本地运行：应用不自带后端、
 
 ## English overview
 
-Orbit Web IDE is a local-first browser IDE built with React, TypeScript, CodeMirror 6, xterm.js, Web Workers and OPFS. It offers bilingual UI, offline-ready PWA support, responsive panels, file management, an extensible editor, and a **browser-sandboxed command environment**.
+Web IDE is a local-first browser IDE built with React, TypeScript, CodeMirror 6, xterm.js, Web Workers and OPFS. It offers bilingual UI, offline-ready PWA support, responsive panels, file management, an extensible editor, and a **browser-sandboxed command environment**.
 
 The terminal is not a host shell. The preview includes a Worker-backed TS/JS/JSX/CSS workspace runtime, but it is deliberately not a Node/Vite/npm environment or a full React implementation. Workspace data stays in the current browser origin and falls back to memory when OPFS is unavailable. See the Chinese sections above for setup, command reference, architecture and contribution links.

@@ -1,6 +1,6 @@
 export type AppMode = 'ide' | 'solo'
 
-const storageKey = 'orbit-web-ide-app-mode'
+const storageKey = 'web-ide-app-mode'
 
 export function loadAppMode(): AppMode {
   try {

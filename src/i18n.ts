@@ -90,10 +90,10 @@ const resources = {
       pwa: {
         offlineTitle: 'Ready for offline work',
         offlineDescription:
-          'Orbit is cached on this device. Your OPFS workspace remains available without a network connection.',
+          'Web IDE is cached on this device. Your OPFS workspace remains available without a network connection.',
         updateTitle: 'A new version is ready',
-        updateDescription: 'Save your work, then refresh to use the latest Orbit experience.',
-        installTitle: 'Install Orbit',
+        updateDescription: 'Save your work, then refresh to use the latest Web IDE experience.',
+        installTitle: 'Install Web IDE',
         installDescription:
           'Open your browser sandbox as a focused desktop app, with offline access and no browser chrome.',
         dismiss: 'Later',
@@ -171,7 +171,7 @@ const resources = {
       storage: { opfs: 'OPFS', memory: 'MEM' },
       metadata: { largeFile: 'Large file · {{count}} lines', encoding: 'UTF-8', language: 'TypeScript React' },
       asset: { binaryAsset: 'Binary asset', download: 'Download' },
-      browserSandbox: 'Orbit browser sandbox',
+      browserSandbox: 'Web IDE browser sandbox',
       opfsWorkspace: 'OPFS-backed workspace',
       typeHelp: 'type',
       git: {
@@ -339,7 +339,7 @@ const resources = {
         noProvider: 'No provider selected',
         manageProvider: 'Manage provider',
         connectProvider: 'Connect a provider',
-        eyebrow: 'ORBIT SOLO',
+        eyebrow: 'WEB IDE SOLO',
         welcome: 'A calmer place to think and build.',
         readyDescription: 'Your AI workspace is ready. Start a focused conversation whenever you are.',
         connectDescription: 'Connect a model to begin a private, focused conversation.',
@@ -353,7 +353,7 @@ const resources = {
         copyFailed: 'Unable to copy this message.',
         regenerate: 'Regenerate',
         privacyNote: 'Provider metadata is local. API keys stay in this browser session only.',
-        roles: { user: 'You', assistant: 'Orbit' },
+        roles: { user: 'You', assistant: 'Assistant' },
         suggestions: {
           plan: 'Help me make a practical plan',
           explain: 'Explain a technical concept clearly',
@@ -458,7 +458,10 @@ const resources = {
           import: 'Import settings',
           exported: 'Settings exported.',
           imported: 'Settings imported.',
-          errors: { invalid: 'That file is not a valid settings export.', unsupported: 'This settings file is not supported.' },
+          errors: {
+            invalid: 'That file is not a valid settings export.',
+            unsupported: 'This settings file is not supported.',
+          },
           resetConfirm: 'Reset all settings to their defaults?',
           resetDone: 'Settings reset.',
           reset: 'Reset settings',
@@ -609,10 +612,10 @@ const resources = {
       },
       pwa: {
         offlineTitle: '已可离线使用',
-        offlineDescription: 'Orbit 已缓存在此设备上。没有网络连接时，OPFS 工作区仍可使用。',
+        offlineDescription: 'Web IDE 已缓存在此设备上。没有网络连接时，OPFS 工作区仍可使用。',
         updateTitle: '新版本已就绪',
-        updateDescription: '请先保存工作，再刷新以使用最新的 Orbit 体验。',
-        installTitle: '安装 Orbit',
+        updateDescription: '请先保存工作，再刷新以使用最新的 Web IDE 体验。',
+        installTitle: '安装 Web IDE',
         installDescription: '将浏览器沙盒作为独立桌面应用打开，支持离线访问且不显示浏览器外框。',
         dismiss: '稍后',
         updateAction: '立即刷新',
@@ -688,7 +691,7 @@ const resources = {
       storage: { opfs: 'OPFS', memory: '内存' },
       metadata: { largeFile: '大文件 · {{count}} 行', encoding: 'UTF-8', language: 'TypeScript React' },
       asset: { binaryAsset: '二进制资源', download: '下载' },
-      browserSandbox: 'Orbit 浏览器沙盒',
+      browserSandbox: 'Web IDE 浏览器沙盒',
       opfsWorkspace: '基于 OPFS 的工作区',
       typeHelp: '输入',
       git: {
@@ -851,7 +854,7 @@ const resources = {
         noProvider: '未选择提供商',
         manageProvider: '管理提供商',
         connectProvider: '连接提供商',
-        eyebrow: 'ORBIT SOLO',
+        eyebrow: 'WEB IDE SOLO',
         welcome: '一个更从容的思考与构建空间。',
         readyDescription: 'AI 工作区已就绪，随时开始一场专注对话。',
         connectDescription: '连接模型后，即可开始私密、专注的对话。',
@@ -865,7 +868,7 @@ const resources = {
         copyFailed: '无法复制此消息。',
         regenerate: '重新生成',
         privacyNote: '提供商信息保存在本地；API Key 仅保留在当前浏览器会话内。',
-        roles: { user: '你', assistant: 'Orbit' },
+        roles: { user: '你', assistant: '助手' },
         suggestions: {
           plan: '帮我制定一份可执行的计划',
           explain: '清晰解释一个技术概念',

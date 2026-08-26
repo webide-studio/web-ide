@@ -21,12 +21,26 @@ import {
   completionKeymap,
   type CompletionSource,
 } from "@codemirror/autocomplete";
-import { bracketMatching, foldGutter, syntaxTree, type LanguageSupport } from "@codemirror/language";
+import { bracketMatching, foldGutter, indentUnit, syntaxTree, type LanguageSupport } from "@codemirror/language";
 import { lintGutter, linter, type Diagnostic } from "@codemirror/lint";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
+import { abbreviationTracker, EmmetKnownSyntax } from "@emmetio/codemirror6-plugin";
+import { color } from "@uiw/codemirror-extensions-color";
+import { indentationMarkers } from "@replit/codemirror-indentation-markers";
+import { showMinimap } from "@replit/codemirror-minimap";
+import { vim } from "@replit/codemirror-vim";
+import {
+  tsAutocompleteWorker,
+  tsFacetWorker,
+  tsHoverWorker,
+  tsLinterWorker,
+  tsSyncWorker,
+} from "@valtown/codemirror-ts";
 import { ClipboardText, Copy, FloppyDisk, Scissors, Sparkle, SquaresFour } from "@phosphor-icons/react";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
+import { inlinePredictionExtension } from "../../services/editor/inlinePrediction";
+import { getTsWorker } from "../../services/editor/tsLanguageService";
 
 type EditorPosition = { line: number; column: number; selection: number };
 type CodeEditorProps = {
@@ -35,12 +49,38 @@ type CodeEditorProps = {
   isLargeFile: boolean;
   fontSize: number;
   lineWrap: boolean;
+  tabSize: number;
+  insertSpaces: boolean;
+  vimMode: boolean;
+  minimap: boolean;
   onChange: (value: string) => void;
   onPositionChange: (position: EditorPosition) => void;
   onSave: () => void;
   onFormat: () => void;
 };
-type LanguageServices = { support: LanguageSupport; extensions?: Extension[]; completionSources?: CompletionSource[] };
+type LanguageServices = { support?: LanguageSupport; extensions?: Extension[]; completionSources?: CompletionSource[] };
+const tsServicePattern = /\.(ts|js|mjs|cjs)$/i;
+
+function emmetExtension(filePath: string): Extension | null {
+  const syntax = /\.tsx$/i.test(filePath)
+    ? EmmetKnownSyntax.tsx
+    : /\.jsx$/i.test(filePath)
+      ? EmmetKnownSyntax.jsx
+      : /\.sass$/i.test(filePath)
+        ? EmmetKnownSyntax.sass
+        : /\.scss$/i.test(filePath)
+          ? EmmetKnownSyntax.scss
+          : /\.less$/i.test(filePath)
+            ? EmmetKnownSyntax.less
+            : /\.css$/i.test(filePath)
+              ? EmmetKnownSyntax.css
+              : /\.vue$/i.test(filePath)
+                ? EmmetKnownSyntax.vue
+                : /\.(html?|xhtml|xml)$/i.test(filePath)
+                  ? EmmetKnownSyntax.html
+                  : null;
+  return syntax ? abbreviationTracker({ syntax }) : null;
+}
 
 const languageLoaders: Array<{ test: RegExp; load: (filePath: string) => Promise<LanguageServices> }> = [
   {
@@ -103,6 +143,16 @@ const languageLoaders: Array<{ test: RegExp; load: (filePath: string) => Promise
         support: html(),
         completionSources: [htmlCompletionSource],
       })),
+  },
+  {
+    test: /(^|\/)package\.json$/i,
+    load: async () => {
+      const [{ jsonSchema }, { default: packageJsonSchema }] = await Promise.all([
+        import("@valtown/codemirror-json-schema"),
+        import("../../data/schemas/package-json.schema.json"),
+      ]);
+      return { extensions: jsonSchema(packageJsonSchema as Parameters<typeof jsonSchema>[0]) };
+    },
   },
   {
     test: /\.(json|jsonc)$/i,
@@ -182,17 +232,18 @@ function syntaxDiagnostics(editor: { state: EditorState }, message: string) {
 }
 
 function editorTheme(fontSize: number) {
+  const lineHeight = `${Math.round(fontSize * 1.75)}px`;
   return EditorView.theme({
     "&": { height: "100%", minWidth: "0", maxWidth: "100%", overflow: "hidden", background: "var(--ui-editor)" },
     ".cm-scroller": {
       minWidth: "0",
       overflow: "auto",
-      fontFamily: '"DM Mono", monospace',
+      fontFamily: '"JetBrains Mono Variable", ui-monospace, monospace',
       fontSize: `${fontSize}px`,
-      lineHeight: "1.75",
+      lineHeight,
     },
     ".cm-content": { padding: "18px 0 64px" },
-    ".cm-gutters": { paddingTop: "18px", background: "var(--ui-editor)", color: "var(--ui-faint)", border: "none" },
+    ".cm-gutters": { background: "var(--ui-editor)", color: "var(--ui-faint)", border: "none" },
     ".cm-activeLine": { background: "color-mix(in srgb, var(--ui-text) 4%, transparent)" },
     ".cm-activeLineGutter": {
       background: "color-mix(in srgb, var(--ui-accent) 14%, transparent)",
@@ -207,6 +258,10 @@ export function CodeEditor({
   isLargeFile,
   fontSize,
   lineWrap,
+  tabSize,
+  insertSpaces,
+  vimMode,
+  minimap,
   onChange,
   onPositionChange,
   onSave,
@@ -243,7 +298,14 @@ export function CodeEditor({
   useEffect(() => {
     const loader = isLargeFile ? undefined : languageLoaders.find((candidate) => candidate.test.test(filePath));
     let cancelled = false;
-    void (loader ? loader.load(filePath) : Promise.resolve(null)).then(
+    void (
+      loader
+        ? loader.load(filePath).then((services) => {
+            const emmet = emmetExtension(filePath);
+            return emmet ? { ...services, extensions: [...(services.extensions ?? []), emmet] } : services;
+          })
+        : Promise.resolve(null)
+    ).then(
       (services) => {
         if (!cancelled) setLanguageServices(services);
       },
@@ -267,6 +329,11 @@ export function CodeEditor({
         selection: Math.abs(range.to - range.from),
       });
     };
+    const languageExtensions = languageServices
+      ? [languageServices.support, ...(languageServices.extensions ?? [])].filter(
+          (extension): extension is Extension => extension !== undefined,
+        )
+      : [];
     view.current = new EditorView({
       parent: host.current,
       state: EditorState.create({
@@ -277,6 +344,20 @@ export function CodeEditor({
           history(),
           highlightActiveLine(),
           oneDark,
+          EditorState.tabSize.of(tabSize),
+          indentUnit.of(insertSpaces ? " ".repeat(tabSize) : "\t"),
+          color,
+          indentationMarkers({ highlightActiveBlock: true }),
+          ...(minimap
+            ? [
+                showMinimap.of({
+                  displayText: "blocks",
+                  showOverlay: "always",
+                  create: () => ({ dom: document.createElement("div") }),
+                }),
+              ]
+            : []),
+          ...(vimMode ? [vim()] : []),
           ...(lineWrap ? [EditorView.lineWrapping] : []),
           ...(isLargeFile
             ? []
@@ -284,11 +365,25 @@ export function CodeEditor({
                 foldGutter(),
                 bracketMatching(),
                 highlightSelectionMatches(),
-                ...(languageServices ? [languageServices.support, ...(languageServices.extensions ?? [])] : []),
+                ...languageExtensions,
                 closeBrackets(),
                 autocompletion({
-                  override: [completeAnyWord, sharedCompletionSource, ...(languageServices?.completionSources ?? [])],
+                  override: [
+                    completeAnyWord,
+                    sharedCompletionSource,
+                    ...(tsServicePattern.test(filePath) ? [tsAutocompleteWorker()] : []),
+                    ...(languageServices?.completionSources ?? []),
+                  ],
                 }),
+                ...(tsServicePattern.test(filePath)
+                  ? [
+                      tsFacetWorker.of({ path: `/${filePath.replace(/^\.?\//, "")}`, worker: getTsWorker() }),
+                      tsSyncWorker(),
+                      tsLinterWorker({ diagnosticCodesToIgnore: [6133] }),
+                      tsHoverWorker(),
+                    ]
+                  : []),
+                inlinePredictionExtension(),
                 lintGutter(),
                 linter(
                   (editor) => {
@@ -343,11 +438,15 @@ export function CodeEditor({
     });
     reportPosition(view.current.state);
     const focusFrame = requestAnimationFrame(() => view.current?.focus());
+    const mountedView = view.current;
+    void document.fonts?.ready?.then(() => {
+      if (view.current === mountedView) mountedView.requestMeasure();
+    });
     return () => {
       cancelAnimationFrame(focusFrame);
       view.current?.destroy();
     };
-  }, [fontSize, isLargeFile, languageServices, lineWrap, t]);
+  }, [fontSize, insertSpaces, isLargeFile, languageServices, lineWrap, minimap, t, tabSize, vimMode]);
 
   useEffect(() => {
     const currentView = view.current;

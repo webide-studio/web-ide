@@ -2,7 +2,7 @@
 
 ## Goal
 
-Refine the existing Orbit Web IDE into a coherent, high-density developer workbench without changing its information architecture or core workflows.
+Refine the existing Web IDE into a coherent, high-density developer workbench without changing its information architecture or core workflows.
 
 ## Phases
 

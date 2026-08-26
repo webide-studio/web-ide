@@ -12,8 +12,8 @@ export default defineConfig({
       injectRegister: false,
       includeAssets: ['icons/pwa-192x192.svg', 'icons/pwa-512x512.svg'],
       manifest: {
-        name: 'Orbit Web IDE',
-        short_name: 'Orbit IDE',
+        name: 'Web IDE',
+        short_name: 'Web IDE',
         description: 'An offline-ready browser sandbox for building and editing projects.',
         theme_color: '#0b0f1c',
         background_color: '#0b0f1c',

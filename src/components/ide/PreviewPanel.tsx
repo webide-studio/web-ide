@@ -151,7 +151,7 @@ export function PreviewPanel({ isOpen, files, version, onClose, onRun }: Preview
         } & Partial<InspectedElement>;
       }>,
     ) => {
-      if (event.source !== iframe.current?.contentWindow || event.data?.source !== "orbit-preview") return;
+      if (event.source !== iframe.current?.contentWindow || event.data?.source !== "ide-preview") return;
       if (event.data.type === "console" && event.data.payload?.level && event.data.payload.message !== undefined) {
         setMessages((current) =>
           [
@@ -194,7 +194,7 @@ export function PreviewPanel({ isOpen, files, version, onClose, onRun }: Preview
   useEffect(() => {
     iframe.current?.contentWindow?.postMessage(
       {
-        source: "orbit-preview-control",
+        source: "ide-preview-control",
         type: "inspect",
         enabled: inspectMode,
       },
@@ -226,7 +226,7 @@ export function PreviewPanel({ isOpen, files, version, onClose, onRun }: Preview
   const sendInspectMode = () =>
     iframe.current?.contentWindow?.postMessage(
       {
-        source: "orbit-preview-control",
+        source: "ide-preview-control",
         type: "inspect",
         enabled: inspectMode,
       },

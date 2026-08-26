@@ -200,6 +200,10 @@ export function WorkspacePane({
               isLargeFile={analysis?.isLarge ?? false}
               fontSize={editorSettings.fontSize}
               lineWrap={editorSettings.lineWrap}
+              tabSize={editorSettings.tabSize}
+              insertSpaces={editorSettings.insertSpaces}
+              vimMode={editorSettings.vimMode}
+              minimap={editorSettings.minimap}
               onChange={onChange}
               onPositionChange={onPositionChange}
               onSave={onSave}
