@@ -54,4 +54,17 @@ describe("settings dialog", () => {
     await user.click(screen.getByRole("option", { name: "中文" }));
     expect(useSettingsStore.getState().preferences.language).toBe("zh");
   });
+
+  it("localizes the notifications section in Chinese", async () => {
+    await i18n.changeLanguage("zh");
+    render(
+      <I18nextProvider i18n={i18n}>
+        <SettingsDialog onClose={vi.fn()} />
+      </I18nextProvider>,
+    );
+    await userEvent.setup().click(screen.getByRole("button", { name: "通知" }));
+    expect(screen.getByText("浏览器推送提醒与投递服务")).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "启用推送通知" })).toBeInTheDocument();
+    expect(screen.queryByText("settings.notifications.title")).not.toBeInTheDocument();
+  });
 });
