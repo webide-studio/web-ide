@@ -36,9 +36,14 @@ export function PwaDownloadGate({ onComplete }: { onComplete: () => void }) {
         {phase.kind === "failed" ? (
           <>
             <p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-dim">{t("pwa.downloadFailed")}</p>
-            <button className="ui-button-primary mt-6 px-4 py-2 text-xs" onClick={() => window.location.reload()}>
-              {t("pwa.retry")}
-            </button>
+            <div className="mt-6 flex items-center justify-center gap-2">
+              <button className="ui-button-primary px-4 py-2 text-xs" onClick={() => window.location.reload()}>
+                {t("pwa.retry")}
+              </button>
+              <button className="ui-control px-4 py-2 text-xs text-dim" onClick={onComplete}>
+                {t("pwa.enterAnyway")}
+              </button>
+            </div>
           </>
         ) : (
           <>

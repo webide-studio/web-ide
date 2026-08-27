@@ -6,6 +6,10 @@
 
 const PRECACHE_POLL_INTERVAL = 250
 const PRECACHE_START_TIMEOUT = 15_000
+// A stalled or throttled install must not lock the user out of the app. Once
+// this much wall time has passed the gate lets them in regardless; the worker
+// keeps installing in the background.
+const PRECACHE_DOWNLOAD_TIMEOUT = 120_000
 
 export type DownloadPhase =
   | { kind: 'checking' }
@@ -13,12 +17,25 @@ export type DownloadPhase =
   | { kind: 'downloading'; cached: number; total: number }
   | { kind: 'failed' }
 
-/** Count the precache entries declared in the generated service worker script. */
+/**
+ * Count the precache entries declared in the generated service worker script.
+ * Entries are deduplicated by pathname, mirroring `readPrecacheCacheSize`, so a
+ * URL listed with several revisions can never inflate the total past what the
+ * cache will ever hold.
+ */
 export async function countPrecacheEntries(swUrl = 'sw.js'): Promise<number> {
   const response = await fetch(swUrl, { cache: 'no-store' })
   if (!response.ok) throw new Error(`sw script unavailable: ${response.status}`)
   const source = await response.text()
-  return (source.match(/"url"\s*:/g) ?? []).length
+  const urls = new Set<string>()
+  for (const match of source.matchAll(/"url"\s*:\s*"([^"]+)"/g)) {
+    try {
+      urls.add(new URL(match[1], globalThis.location.origin).pathname)
+    } catch {
+      // malformed entries are not part of the deliverable
+    }
+  }
+  return urls.size
 }
 
 async function readPrecacheCacheSize(): Promise<number> {
@@ -83,7 +100,17 @@ export function watchPrecache(onUpdate: (phase: DownloadPhase) => void): () => v
         return
       }
       const cached = Math.min(await readPrecacheCacheSize(), total)
-      if (cached >= total && registration.active) {
+      if (cached >= total) {
+        // Every manifest entry is on disk. Do not wait for the worker to flip
+        // to `active`; activation is invisible to the user and can lag on
+        // mobile, which would leave a fully-downloaded gate at 100% forever.
+        finish({ kind: 'skipped' })
+        return
+      }
+      // Never strand the visitor on a stalled install. The gate is a courtesy,
+      // not a lock: after the generous window the app is usable anyway and the
+      // worker keeps streaming the remainder in the background.
+      if (Date.now() - startedAt >= PRECACHE_DOWNLOAD_TIMEOUT) {
         finish({ kind: 'skipped' })
         return
       }
