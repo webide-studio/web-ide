@@ -41,4 +41,22 @@ describe('precache gate', () => {
     await vi.waitFor(() => expect(updates.at(-1)).toEqual({ kind: 'skipped' }))
     stop()
   })
+
+  it('fails instead of waiting forever when service worker registration never starts', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('navigator', {
+      ...globalThis.navigator,
+      serviceWorker: {
+        getRegistration: vi.fn().mockResolvedValue(undefined),
+      },
+    })
+
+    const updates: Array<Record<string, unknown>> = []
+    const stop = watchPrecache((phase) => updates.push({ ...phase }))
+    await vi.advanceTimersByTimeAsync(15_000)
+
+    expect(updates.at(-1)).toEqual({ kind: 'failed' })
+    stop()
+    vi.useRealTimers()
+  })
 })

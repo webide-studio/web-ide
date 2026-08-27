@@ -260,8 +260,16 @@ export default function App() {
     }, 130);
   };
 
-  // First visit gates the whole app behind the precache download screen.
-  if (!assetsReady) return <PwaDownloadGate onComplete={() => setAssetsReady(true)} />;
+  // Register the worker before showing the first-run gate. The registration hook
+  // lives in PwaUpdatePrompt, so it must stay mounted while the gate observes the
+  // Workbox precache; otherwise the gate can wait forever for a registration.
+  if (!assetsReady)
+    return (
+      <>
+        <PwaUpdatePrompt />
+        <PwaDownloadGate onComplete={() => setAssetsReady(true)} />
+      </>
+    );
 
   if (appMode === "solo")
     return (
