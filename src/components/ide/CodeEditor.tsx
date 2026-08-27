@@ -446,7 +446,7 @@ export function CodeEditor({
       cancelAnimationFrame(focusFrame);
       view.current?.destroy();
     };
-  }, [fontSize, insertSpaces, isLargeFile, languageServices, lineWrap, minimap, t, tabSize, vimMode]);
+  }, [filePath, fontSize, insertSpaces, isLargeFile, languageServices, lineWrap, minimap, t, tabSize, vimMode]);
 
   useEffect(() => {
     const currentView = view.current;

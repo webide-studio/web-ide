@@ -165,10 +165,10 @@ function FolderRow({
 
 function DialogShell({ onClose, children }: { onClose: () => void; children: ReactNode }) {
   return (
-    <div className="fixed inset-0 z-30 grid place-items-center bg-deep/70 p-4 backdrop-blur-sm" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-30 grid place-items-center bg-deep/70 p-4 backdrop-blur-sm" onPointerDown={onClose}>
       <div
         className="w-full max-w-[390px] animate-[ui-enter_200ms_ease-out]"
-        onMouseDown={(event) => event.stopPropagation()}
+        onPointerDown={(event) => event.stopPropagation()}
       >
         {children}
       </div>

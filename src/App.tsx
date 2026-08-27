@@ -22,7 +22,6 @@ import { useIdeStore } from "./stores/ide";
 import { useSettingsStore } from "./stores/useSettingsStore";
 import type { SettingsSection } from "./types/settings";
 import { assetFromBrowserFile } from "./utils/workspaceAsset";
-import { importWorkspaceArchive } from "./utils/workspaceArchive";
 import { loadAppMode, saveAppMode, type AppMode } from "./utils/appMode";
 
 const PreviewPanel = lazy(() =>
@@ -170,8 +169,12 @@ export default function App() {
       const dropped = [...(event.dataTransfer?.files ?? [])];
       const archive = dropped.find((file) => file.name.endsWith(".zip"));
       try {
-        if (archive) await replaceWorkspace(await importWorkspaceArchive(archive));
-        else await addAssets(await Promise.all(dropped.map(assetFromBrowserFile)));
+        if (archive) {
+          const { importWorkspaceArchive } = await import("./utils/workspaceArchive");
+          await replaceWorkspace(await importWorkspaceArchive(archive));
+        } else {
+          await addAssets(await Promise.all(dropped.map(assetFromBrowserFile)));
+        }
       } catch {
         /* invalid archives and unreadable files are ignored */
       }
@@ -316,22 +319,37 @@ export default function App() {
   };
   const searchResults = files.filter((file) => file.name.toLowerCase().includes(query.toLowerCase()));
   const startResize = (event: ReactPointerEvent<HTMLDivElement>, side: "explorer" | "preview") => {
+    if (!event.isPrimary) return;
     event.preventDefault();
-    const onMove = (move: PointerEvent) =>
-      side === "explorer" ? setExplorerWidth(move.clientX - 52) : setPreviewWidth(window.innerWidth - move.clientX);
-    const onUp = () => {
+    const { currentTarget: handle, pointerId } = event;
+    handle.setPointerCapture(pointerId);
+    const onMove = (move: PointerEvent) => {
+      if (move.pointerId !== pointerId) return;
+      if (side === "explorer") {
+        setExplorerWidth(move.clientX - 52);
+      } else {
+        setPreviewWidth(window.innerWidth - move.clientX);
+      }
+    };
+    const onUp = (end: PointerEvent) => {
+      if (end.pointerId !== pointerId) return;
+      if (handle.hasPointerCapture(pointerId)) {
+        handle.releasePointerCapture(pointerId);
+      }
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
   };
   const layoutStyle = {
     "--explorer-width": `${layout.explorerWidth}px`,
     "--preview-width": isPreviewOpen ? `${layout.previewWidth}px` : "0px",
   } as CSSProperties;
   const resizeHandle =
-    "absolute bottom-6 top-[54px] z-20 hidden w-1 -translate-x-1/2 cursor-col-resize bg-transparent after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-transparent hover:after:bg-accent min-[1081px]:block";
+    "touch-resize-handle absolute bottom-6 top-[54px] z-20 hidden w-1 -translate-x-1/2 cursor-col-resize bg-transparent after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-transparent hover:after:bg-accent min-[1081px]:block";
 
   return (
     <div

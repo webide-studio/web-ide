@@ -29,14 +29,14 @@ export function CommandPalette({ query, files, onQueryChange, onClose, onSelectF
   return (
     <div
       className="fixed inset-0 z-20 grid place-items-start justify-center bg-deep/65 px-4 pt-[13vh] backdrop-blur-[5px] max-[760px]:pt-[74px]"
-      onMouseDown={onClose}
+      onPointerDown={onClose}
     >
       <div
         className="ui-dialog w-full max-w-[590px] animate-[ui-enter_220ms_ease-out] overflow-hidden rounded-xl"
         role="dialog"
         aria-modal="true"
         aria-label={t("commands")}
-        onMouseDown={(event) => event.stopPropagation()}
+        onPointerDown={(event) => event.stopPropagation()}
       >
         <label className="flex h-[58px] items-center gap-3 border-b border-line px-4 text-dim">
           <MagnifyingGlass size={15} className="text-accent" />

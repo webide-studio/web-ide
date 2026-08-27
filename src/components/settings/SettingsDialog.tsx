@@ -147,13 +147,13 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const visibleSection = searching ? settingsSections : [section];
 
   return (
-    <div className="settings-overlay" onMouseDown={onClose}>
+    <div className="settings-overlay" onPointerDown={onClose}>
       <div
         className="settings-dialog ui-dialog animate-[ui-enter_220ms_ease-out]"
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-title"
-        onMouseDown={(event) => event.stopPropagation()}
+        onPointerDown={(event) => event.stopPropagation()}
       >
         <header className="flex items-center gap-3 border-b border-line px-4 py-3">
           <span className="grid size-8 place-items-center rounded-md border border-edge bg-raised text-accent">

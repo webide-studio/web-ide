@@ -60,6 +60,7 @@ body,
 }
 html {
   background: var(--ui-canvas-deep);
+  -webkit-text-size-adjust: 100%;
 }
 body {
   background: var(--ui-canvas);
@@ -78,6 +79,8 @@ button {
   background: none;
   color: inherit;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 button:disabled {
   cursor: not-allowed;
@@ -205,6 +208,32 @@ textarea:focus-visible {
   border-color: color-mix(in srgb, var(--ui-danger) 40%, transparent);
   background: color-mix(in srgb, var(--ui-danger) 12%, var(--ui-canvas));
   color: color-mix(in srgb, var(--ui-danger) 70%, #fff);
+}
+
+.touch-resize-handle {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+@media (pointer: coarse) {
+  .touch-resize-handle {
+    width: 1.5rem;
+  }
+  .touch-resize-handle::after {
+    width: 2px;
+    background: var(--ui-border-strong);
+  }
+  .touch-resize-handle-horizontal {
+    height: 1.5rem;
+  }
+  .touch-resize-handle-horizontal::after {
+    height: 2px;
+    width: 3rem;
+  }
+  .touch-target {
+    min-height: 2.75rem;
+  }
 }
 .ui-status {
   border-radius: 5px;

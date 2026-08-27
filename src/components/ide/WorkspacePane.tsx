@@ -77,14 +77,25 @@ export function WorkspacePane({
   const [formatFeedback, setFormatFeedback] = useState<string | null>(null);
   const tabs = [activeFile, ...files.filter((file) => file.id !== activeFile.id)].slice(0, 3);
   const startTerminalResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!event.isPrimary) return;
     event.preventDefault();
-    const onMove = (move: PointerEvent) => onTerminalHeightChange(window.innerHeight - move.clientY - 24);
-    const onUp = () => {
+    const { currentTarget: handle, pointerId } = event;
+    handle.setPointerCapture(pointerId);
+    const onMove = (move: PointerEvent) => {
+      if (move.pointerId === pointerId) onTerminalHeightChange(window.innerHeight - move.clientY - 24);
+    };
+    const onUp = (end: PointerEvent) => {
+      if (end.pointerId !== pointerId) return;
+      if (handle.hasPointerCapture(pointerId)) {
+        handle.releasePointerCapture(pointerId);
+      }
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
   };
   const formatDocument = async () => {
     const result = await onFormat();
@@ -218,7 +229,7 @@ export function WorkspacePane({
       >
         {terminalOpen && (
           <div
-            className="absolute -top-1 left-0 z-10 hidden h-2 w-full cursor-row-resize after:absolute after:left-1/2 after:top-1/2 after:h-px after:w-10 after:-translate-x-1/2 after:bg-transparent hover:after:bg-accent min-[761px]:block"
+            className="touch-resize-handle touch-resize-handle-horizontal absolute -top-1 left-0 z-10 hidden h-2 w-full cursor-row-resize after:absolute after:left-1/2 after:top-1/2 after:h-px after:w-10 after:-translate-x-1/2 after:bg-transparent hover:after:bg-accent min-[761px]:block"
             onPointerDown={startTerminalResize}
             role="separator"
             aria-label={t("workspaceLayout.resizeTerminal")}
@@ -226,7 +237,7 @@ export function WorkspacePane({
           />
         )}
         <button
-          className="flex h-[33px] w-full items-center justify-between px-[13px] font-mono text-[10px] text-dim transition-colors hover:bg-raised/50"
+          className="touch-target flex h-[33px] w-full items-center justify-between px-[13px] font-mono text-[10px] text-dim transition-colors hover:bg-raised/50"
           onClick={onToggleTerminal}
           aria-expanded={terminalOpen}
         >
